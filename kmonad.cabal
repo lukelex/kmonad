@@ -25,6 +25,9 @@ extra-source-files:
     c_src/mac/Makefile
     test/mac-selector.cpp
     test/mac-missing.cpp
+    test/windows/trial.hpp
+    test/windows/trial-test.cpp
+    test/windows/probe.cpp
 
 extra-doc-files:
     changelog.md

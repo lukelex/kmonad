@@ -21,7 +21,51 @@ The loss of physical origin happens **before** the pipe:
   identical hook records. Timestamp matching, FIFO pairing, and swallowing
   everything then reinjecting the remainder all fail the untouched-input test.
 
-## Smallest next experiment
+## Run the two-keyboard probe
+
+`test/windows/probe.cpp` is a separate, foreground-only feasibility test.
+It uses the existing Interception driver for a single A-to-B trial. It
+does not install a driver, alter KMonad configuration or store any input.
+Use a disposable Windows test host with recovery access and a working,
+approved [Interception 1.0.1](https://github.com/oblitum/Interception/releases/tag/v1.0.1)
+installation. Verify the driver's license and compatibility with the host.
+Do not disable platform protections to run the experiment. Stop other
+remappers. The supplied library opens all driver endpoints even though the
+test sets a filter only on one keyboard. That precludes assuming independent
+clients can coexist.
+
+In an x64 Visual Studio developer prompt at the repository root, with the
+release extracted under `C:\lab\Interception`:
+
+```bat
+set "LIBDIR=C:\lab\Interception\library"
+cl /EHsc /std:c++14 /I"%LIBDIR%" test\windows\probe.cpp "%LIBDIR%\x64\interception.lib" user32.lib /Fe:probe.exe
+copy "%LIBDIR%\x64\interception.dll" .
+probe.exe 1
+```
+
+Replace `1` with the current test keyboard's Interception slot from the
+driver's device identification utility. Never save this number as a binding.
+Use the physical US A position (set 1 scan 0x1e). Follow the window prompts;
+click in the window **after releasing** each step. Finish in 60 seconds.
+The first two taps establish distinct Raw Input device handles before
+filtering. Then tap the target, tap the other, and overlap both presses
+briefly before autorepeat. The last tap checks restored pass-through.
+Loss of focus, topology change, unexpected keys, repeats, missing releases,
+leakage, duplicates or a wrong source invalidate the trial. The probe checks
+the driver's selected A stream, Raw Input handles and application scan codes
+independently. It does not pair timestamps. Repeat with the target swapped.
+Record the command, exit status, OS build and security settings. A pass is
+evidence only for that trial, not for device identity or crash recovery.
+
+The portable evidence checker can run without any driver:
+
+```sh
+c++ -std=c++14 -Wall -Wextra -Werror test/windows/trial-test.cpp -o trial-test
+./trial-test
+```
+
+## Further driver acceptance
 
 Use a disposable Windows test machine with an independent recovery console and
 a test-signed, device-specific KMDF keyboard filter on **one** USB keyboard.
