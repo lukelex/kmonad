@@ -11,6 +11,7 @@
  * than in the Haskell.
  */
 static pqrs::karabiner::driverkit::virtual_hid_device_service::client *client;
+static std::atomic<bool> sink_ready{false};
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::keyboard_input keyboard;
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::apple_vendor_top_case_input top_case;
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::apple_vendor_keyboard_input apple_keyboard;
@@ -18,6 +19,7 @@ static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::consum
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::generic_desktop_input generic_desktop;
 
 int init_sink() {
+    sink_ready = false;
     pqrs::dispatcher::extra::initialize_shared_dispatcher();
     client = new pqrs::karabiner::driverkit::virtual_hid_device_service::client();
     auto copy = client;
@@ -34,7 +36,11 @@ int init_sink() {
                                    });
     client->closed.connect([] {
                                std::cout << "closed" << std::endl;
+                               stop_input();
                            });
+    client->virtual_hid_keyboard_ready.connect([](bool ready) {
+        if (sink_ready.exchange(ready) && !ready) stop_input();
+    });
     client->error_occurred.connect([](auto&& error_code) {
                                        std::cout << "error_occurred " << error_code << std::endl;
                                    });
@@ -56,11 +62,18 @@ int init_sink() {
                                                     });
     /**/
     client->async_start();
-    return 0;
+    for (int i = 0; i < 100 && !stopped; ++i) {
+        if (sink_ready) return 0;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (!stopped) print_iokit_error("Karabiner virtual keyboard not ready; check DriverKit");
+    return 1;
 }
 
 int exit_sink() {
-    free(client);
+    client->async_virtual_hid_keyboard_reset();
+    delete client;
+    client = nullptr;
     pqrs::dispatcher::extra::terminate_shared_dispatcher();
     return 0;
 }

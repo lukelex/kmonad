@@ -2,6 +2,7 @@
 #include <IOKit/hidsystem/IOHIDShared.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include "keyboard-properties.h"
 
 /* The name was changed from "Master" to "Main" in Apple SDK 12.0 (Monterey) */
 /* MAC_OS_X_VERSION_12_0 does not exist :( */
@@ -9,9 +10,8 @@
     #define kIOMainPortDefault kIOMasterPortDefault
 #endif
 
-static void print_json_string(CFStringRef string) {
-    char value[1024];
-    if (!string || !CFStringGetCString(string, value, sizeof(value), kCFStringEncodingUTF8)) {
+static void print_json_string(const char *value) {
+    if (!*value) {
         fputs("null", stdout);
         return;
     }
@@ -62,15 +62,17 @@ int main() {
     for(mach_port_t curr = IOIteratorNext(iter); curr; curr = IOIteratorNext(iter)) {
         uint64_t registry_id;
         kern_return_t registry_result = IORegistryEntryGetRegistryEntryID(curr, &registry_id);
-        CFStringRef product = (CFStringRef)IORegistryEntryCreateCFProperty(
-            curr, CFSTR(kIOHIDProductKey), kCFAllocatorDefault, kIOHIDOptionsTypeNone);
-        if (registry_result == KERN_SUCCESS) {
+        char product[1024], serial[1024];
+        keyboard_string(curr, CFSTR(kIOHIDProductKey), product, sizeof(product));
+        keyboard_string(curr, CFSTR(kIOHIDSerialNumberKey), serial, sizeof(serial));
+        if (registry_result == KERN_SUCCESS && !keyboard_virtual(curr, product)) {
             printf("{\"registry_id\":%" PRIu64 ",\"product\":", registry_id);
             print_json_string(product);
+            printf(",\"vendor_id\":%d,\"product_id\":%d,\"serial\":",
+                   keyboard_number(curr, CFSTR(kIOHIDVendorIDKey)),
+                   keyboard_number(curr, CFSTR(kIOHIDProductIDKey)));
+            print_json_string(serial);
             puts("}");
-        }
-        if (product) {
-            CFRelease(product);
         }
         IOObjectRelease(curr);
     }

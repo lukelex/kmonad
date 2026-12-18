@@ -342,11 +342,23 @@ itokens =
   [ ("device-file"   , KDeviceSource . unpack <$> textP <*> ignoreMissingP)
   , ("low-level-hook", pure KLowLevelHookSource)
   , ("iokit-name"    , KIOKitSource <$> optional textP)
-  , ("iokit-registry-id", KIOKitRegistryID <$> registryIDP)
+  , ("iokit-registry-id", KIOKitRegistryID <$> boundedID 1)
+  , ("iokit-serial", KIOKitSerial <$> boundedID 0 <*> boundedID 0 <*> serialP)
   ]
  where
   ignoreMissingP = option False $ optargP "ignore-missing" boolP
-  registryIDP = terminated L.decimal
+  -- Parse before narrowing: wrapping an ID could seize a different keyboard.
+  boundedID :: Integral a => Integer -> Parser a
+  boundedID lower = do
+    n <- terminated L.decimal
+    let value = fromInteger n
+    when (n < lower || toInteger value /= n) $
+      fail "IOKit identifier out of range"
+    pure value
+  serialP = do
+    s <- textP
+    when (T.null s || T.any (== '\0') s) $ fail "Invalid IOKit serial"
+    pure s
 
 -- | Parse an output token
 otokenP :: Parser OToken

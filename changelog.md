@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Select a single macOS keyboard by vendor, product ID and serial with
+  `iokit-serial`. Exact selectors now fail on missing or ambiguous devices
+  and stop on disconnect. `list-keyboards` reports serials and numeric IDs.
+
 - Add the macOS `iokit-registry-id` input selector, which seizes one current
   IOKit keyboard rather than every keyboard sharing a product string.
 - Added macOS HID mapping for Do Not Disturb key on Apple Silicon Mac keyboards (MacBook Pro 14"/16" 2021+, MacBook Air M2+, Magic Keyboard with Touch ID)

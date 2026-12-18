@@ -16,6 +16,15 @@ description:
   overlays, tap-mod buttons, multi-tap buttons, leader-key style buttons, and
   keyboard macros. Functionality heavily inspired by the QMK-firmware.
 
+extra-source-files:
+    c_src/mac/keyio_mac.hpp
+    c_src/mac/selector.hpp
+    c_src/mac/keyboard-properties.h
+    c_src/mac/list-keyboards.c
+    c_src/mac/Makefile
+    test/mac-selector.cpp
+    test/mac-missing.cpp
+
 extra-doc-files:
     changelog.md
     doc/faq.md

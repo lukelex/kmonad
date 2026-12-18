@@ -70,6 +70,38 @@ supported systems:
     more than one keyboard and is unsuitable for independent per-keyboard
     mappings.
 
+    For a keyboard with a verified unique serial, `input (iokit-serial 123
+    456 "001A")` matches decimal vendor and product IDs (0–65535) and a
+    nonempty case-sensitive UTF-8 serial. Preserve leading zeros. Escape
+    quotes as `\"` and backslashes as `\\`. Run `make -C c_src/mac` and
+    `c_src/mac/list-keyboards` to obtain the fields. `-1` means an unknown
+    numeric property and `null` means an unavailable string. One row is one
+    HID keyboard service, not necessarily one physical enclosure.
+
+    Exact selectors require one matching service before exclusive open.
+    Missing, ambiguous, busy and permission failures are startup errors.
+    A disconnect or a second matching service stops the process. Restart a
+    serial mapping only if the serial is known to be unique and stable across
+    reconnect, port change and reboot. A duplicate serial with only one unit
+    present cannot be detected. For those devices, explicitly re-identify
+    the current service before using its nonzero decimal registry ID. Never
+    restore a saved registry ID after reboot or substitute a product name.
+
+    `make -C c_src/mac test` runs the matcher, missing-device acquisition
+    and inventory checks on macOS without opening an actual keyboard.
+
+    **Hardware check (not yet verified):** enumerate two identical keyboards,
+    unplug each in turn to identify its rows, then enumerate again. Make
+    `left.kbd` and `right.kbd` with separate selectors, `output (kext)`,
+    `(defsrc a lsft)` and respectively `(deflayer base b lsft)` and
+    `(deflayer base c lsft)`. Run `kmonad --dry-run left.kbd` and repeat for
+    the right file without hardware. With the extension and required permissions,
+    run `kmonad left.kbd` and `kmonad right.kbd` in separate terminals. Check
+    simultaneous presses, a second open of the same target, then unplug one
+    with Shift down. Expect no stuck Shift, no reassignment and uninterrupted
+    output from the other. Repeat after reconnect, port change and reboot;
+    record service IDs, serial stability, macOS and extension versions.
+
 ## Other Configuration Options
 
 The following are all global config options that one can set in the

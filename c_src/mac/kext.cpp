@@ -17,12 +17,13 @@ static pqrs::karabiner_virtual_hid_device::hid_report::consumer_input generic_de
 
 int exit_sink() {
     int retval = 0;
-    kern_return_t kr = pqrs::karabiner_virtual_hid_device_methods::reset_virtual_hid_keyboard(connect);
-    if (kr != KERN_SUCCESS) {
-        print_iokit_error("reset_virtual_hid_keyboard", kr);
-        retval = 1;
-    }
+    kern_return_t kr;
     if (connect) {
+        kr = pqrs::karabiner_virtual_hid_device_methods::reset_virtual_hid_keyboard(connect);
+        if (kr != KERN_SUCCESS) {
+            print_iokit_error("reset_virtual_hid_keyboard", kr);
+            retval = 1;
+        }
         kr = IOServiceClose(connect);
         if(kr != KERN_SUCCESS) {
             print_iokit_error("IOServiceClose", kr);
@@ -61,7 +62,11 @@ int init_sink() {
             print_iokit_error("initialize_virtual_hid_keyboard", kr);
             return 1;
         }
-        while (true) {
+        for (int i = 0; ; ++i) {
+            if (stopped || i == 100) {
+                print_iokit_error("Virtual keyboard unavailable");
+                return 1;
+            }
             bool ready;
             kr = pqrs::karabiner_virtual_hid_device_methods::is_virtual_hid_keyboard_ready(connect, ready);
             if (kr != KERN_SUCCESS) {

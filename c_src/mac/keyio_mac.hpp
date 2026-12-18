@@ -1,18 +1,20 @@
 #include <IOKit/hid/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDShared.h>
-#include <unistd.h>
-#include <errno.h>
-#include <thread>
-#include <map>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <iostream>
-#include <mach/mach_error.h>
 #include <AvailabilityMacros.h>
+#include <mach/mach_error.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <future>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include "keyboard-properties.h"
+#include "selector.hpp"
 
-/* The name was changed from "Master" to "Main" in Apple SDK 12.0 (Monterey) */
-/* MAC_OS_X_VERSION_12_0 does not exist :( */
 #if MAC_OS_X_VERSION_MAX_ALLOWED < 120000
     #define kIOMainPortDefault kIOMasterPortDefault
 #endif
@@ -20,287 +22,238 @@
 int init_sink(void);
 int exit_sink(void);
 
-/*
- * Key event information that's shared between C++ and Haskell.
- *
- * type: represents key up or key down
- * page: represents IOKit usage page
- * usage: represents IOKit usage
- */
+// Layout shared with MacKeyEvent.
 struct KeyEvent {
     uint64_t type;
     uint32_t page;
     uint32_t usage;
 };
 
-/*
- * These are needed to receive unaltered key events from the OS.
- */
-static std::thread thread;
-static CFRunLoopRef listener_loop;
-static std::map<io_service_t,IOHIDDeviceRef> source_device;
-static int fd[2];
+static std::thread listener;
+static std::atomic<bool> stopped{false};
+static std::mutex queue_lock;
+static std::condition_variable changed;
+static std::deque<KeyEvent> events;
 
-struct DeviceSelector {
-    char *product;
-    bool use_registry_id;
-    uint64_t registry_id;
-};
-
-static DeviceSelector selector = {nullptr, false, 0};
-
-void print_iokit_error(const char *fname, int freturn = 0) {
-    std::cerr << fname << " error";
-    if(freturn) {
-        //std::cerr << " " << std::hex << freturn;
-        std::cerr << ": ";
-        std::cerr << mach_error_string(freturn);
-    }
+static void print_iokit_error(const char *name, int result = 0) {
+    std::cerr << name << " error";
+    if (result) std::cerr << ": " << mach_error_string(result);
     std::cerr << std::endl;
 }
 
-/*
- * We'll register this callback to run whenever an IOHIDDevice
- * (representing a keyboard) sends input from the user.
- *
- * It passes the relevant information into a pipe that will be read
- * from with wait_key.
- */
-void input_callback(void *context, IOReturn result, void *sender, IOHIDValueRef value) {
-    struct KeyEvent e;
-    IOHIDElementRef element = IOHIDValueGetElement(value);
-    e.type = IOHIDValueGetIntegerValue(value);
-    e.page = IOHIDElementGetUsagePage(element);
-    e.usage = IOHIDElementGetUsage(element);
-    write(fd[1], &e, sizeof(struct KeyEvent));
+static void stop_input() {
+    stopped = true;
+    changed.notify_all();
 }
 
-bool matches_selector(io_service_t device, CFStringRef product, DeviceSelector *selector) {
-    if (selector->use_registry_id) {
-        uint64_t registry_id;
-        kern_return_t kr = IORegistryEntryGetRegistryEntryID(device, &registry_id);
-        if (kr != KERN_SUCCESS) {
-            print_iokit_error("IORegistryEntryGetRegistryEntryID", kr);
-            return false;
-        }
-        return registry_id == selector->registry_id;
+static void input_callback(void *, IOReturn result, void *, IOHIDValueRef value) {
+    if (result != kIOReturnSuccess || !value) {
+        print_iokit_error("IOHID input", result);
+        stop_input();
+        return;
+    }
+    auto element = IOHIDValueGetElement(value);
+    std::lock_guard<std::mutex> lock(queue_lock);
+    // Never block the removal callback or silently drop a key-up.
+    if (events.size() >= 4096) {
+        print_iokit_error("IOHID input queue overflow");
+        stop_input();
+        return;
+    }
+    events.push_back({static_cast<uint64_t>(IOHIDValueGetIntegerValue(value)),
+                      IOHIDElementGetUsagePage(element), IOHIDElementGetUsage(element)});
+    changed.notify_one();
+}
+
+extern "C" int wait_key(KeyEvent *event) {
+    std::unique_lock<std::mutex> lock(queue_lock);
+    changed.wait_for(lock, std::chrono::milliseconds(100),
+                     [] { return stopped || !events.empty(); });
+    if (stopped) return -1;
+    if (events.empty()) return 0;
+    *event = events.front();
+    events.pop_front();
+    return 1;
+}
+
+static Keyboard describe_keyboard(io_service_t service) {
+    char product[1024], serial[1024];
+    keyboard_string(service, CFSTR(kIOHIDProductKey), product, sizeof(product));
+    keyboard_string(service, CFSTR(kIOHIDSerialNumberKey), serial, sizeof(serial));
+    uint64_t id = 0;
+    if (IORegistryEntryGetRegistryEntryID(service, &id) != KERN_SUCCESS) id = 0;
+    return {id, keyboard_number(service, CFSTR(kIOHIDVendorIDKey)),
+            keyboard_number(service, CFSTR(kIOHIDProductIDKey)), serial, product,
+            keyboard_virtual(service, product)};
+}
+
+// All IOKit objects live on the listener thread. Keep a send right for
+// each seized service until removal so its Mach port name cannot be reused.
+class Monitor {
+    DeviceSelector selector;
+    IONotificationPortRef port = nullptr;
+    io_iterator_t arrivals = IO_OBJECT_NULL, removals = IO_OBJECT_NULL;
+    std::map<io_service_t, IOHIDDeviceRef> devices;
+
+    void close_device(io_service_t service) {
+        auto device = devices.at(service);
+        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        IOHIDDeviceClose(device, kIOHIDOptionsTypeSeizeDevice);
+        CFRelease(device);
+        IOObjectRelease(service);
+        devices.erase(service);
     }
 
-    if (!selector->product) {
+    bool seize(io_service_t service) {
+        auto device = IOHIDDeviceCreate(kCFAllocatorDefault, service);
+        if (!device) {
+            print_iokit_error("IOHIDDeviceCreate");
+            return false;
+        }
+        auto result = IOHIDDeviceOpen(device, kIOHIDOptionsTypeSeizeDevice);
+        if (result != kIOReturnSuccess) {
+            if (result == kIOReturnExclusiveAccess || result == kIOReturnBusy)
+                print_iokit_error("Keyboard busy; stop the other grabber", result);
+            else if (result == kIOReturnNotPermitted || result == kIOReturnNotPrivileged)
+                print_iokit_error("Keyboard access denied; check Input Monitoring and privileges", result);
+            else
+                print_iokit_error("IOHIDDeviceOpen", result);
+            CFRelease(device);
+            return false;
+        }
+        IOObjectRetain(service);
+        devices.emplace(service, device);
+        IOHIDDeviceRegisterInputValueCallback(device, input_callback, nullptr);
+        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
         return true;
     }
 
-    CFStringRef requested = CFStringCreateWithCString(
-        kCFAllocatorDefault, selector->product, CFStringGetSystemEncoding());
-    if (!requested) {
-        print_iokit_error("CFStringCreateWithCString");
-        return false;
-    }
-    bool matches = CFStringCompare(product, requested, 0) == kCFCompareEqualTo;
-    CFRelease(requested);
-    return matches;
-}
-
-void open_matching_devices(DeviceSelector *selector, io_iterator_t iter) {
-    kern_return_t kr;
-    CFStringRef cfkarabiner = CFStringCreateWithCString(kCFAllocatorDefault, "Karabiner ", CFStringGetSystemEncoding());
-    if(cfkarabiner == NULL) {
-        print_iokit_error("CFStringCreateWithCString");
-        return;
-    }
-    for(mach_port_t curr = IOIteratorNext(iter); curr; curr = IOIteratorNext(iter)) {
-        CFStringRef cfcurr = (CFStringRef)IORegistryEntryCreateCFProperty(curr, CFSTR(kIOHIDProductKey), kCFAllocatorDefault, kIOHIDOptionsTypeNone);
-        if(cfcurr == NULL) {
-            print_iokit_error("IORegistryEntryCreateCFProperty");
-            cfcurr = CFStringCreateWithCString (NULL, "Unknown External Keyboard", kCFStringEncodingUTF8);
+    static void matched(void *context, io_iterator_t iter) {
+        auto &self = *static_cast<Monitor *>(context);
+        std::vector<io_service_t> candidates;
+        while (auto service = IOIteratorNext(iter)) {
+            if (!self.devices.count(service) && self.selector.matches(describe_keyboard(service)))
+                candidates.push_back(service);
+            else
+                IOObjectRelease(service);
         }
-
-        // any device named "Karabiner ..." should be ignored
-        bool match = !CFStringHasPrefix(cfcurr, cfkarabiner)
-            && matches_selector(curr, cfcurr, selector);
-        CFRelease(cfcurr);
-        if(!match) {
-            IOObjectRelease(curr);
-            continue;
+        if (!IOIteratorIsValid(iter)) {
+            print_iokit_error("Keyboard inventory changed during enumeration; retry");
+            stop_input();
         }
-        IOHIDDeviceRef dev = IOHIDDeviceCreate(kCFAllocatorDefault, curr);
-        IOHIDDeviceRegisterInputValueCallback(dev, input_callback, NULL);
-        kr = IOHIDDeviceOpen(dev, kIOHIDOptionsTypeSeizeDevice);
-        if(kr != kIOReturnSuccess) {
-            print_iokit_error("IOHIDDeviceOpen", kr);
-            CFRelease(dev);
-            IOObjectRelease(curr);
-            continue;
+        if (self.selector.exact()) {
+            switch (selection(self.devices.size() + candidates.size())) {
+            case Selection::missing:
+                print_iokit_error("Keyboard missing; check list-keyboards");
+                stop_input();
+                break;
+            case Selection::ambiguous:
+                print_iokit_error("Ambiguous keyboard; select one current registry ID");
+                stop_input();
+                break;
+            case Selection::unique:
+                break;
+            }
         }
-        source_device[curr] = dev;
-        IOHIDDeviceScheduleWithRunLoop(dev, listener_loop, kCFRunLoopDefaultMode);
-        IOObjectRelease(curr);
-    }
-    CFRelease(cfkarabiner);
-}
-
-/*
- * We'll register this callback to run whenever an IOHIDDevice
- * (representing a keyboard) is connected to the OS
- *
- */
-void matched_callback(void *context, io_iterator_t iter) {
-    open_matching_devices((DeviceSelector *)context, iter);
-}
-
-/*
- * We'll register this callback to run whenever an IOHIDDevice
- * (representing a keyboard) is disconnected from the OS
- *
- */
-void terminated_callback(void *context, io_iterator_t iter) {
-    for(mach_port_t curr = IOIteratorNext(iter); curr; curr = IOIteratorNext(iter)) {
-        auto it = source_device.find(curr);
-        if (it != source_device.end()) {
-            IOHIDDeviceClose(it->second, kIOHIDOptionsTypeSeizeDevice);
-            CFRelease(it->second);
-            source_device.erase(it);
+        for (auto service : candidates) {
+            if (!stopped && !self.seize(service) && self.selector.exact()) stop_input();
+            IOObjectRelease(service);
         }
-        IOObjectRelease(curr);
     }
-}
 
-/*
- * Reads a new key event from the pipe, blocking until a new event is
- * ready.
- */
-extern "C" int wait_key(struct KeyEvent *e) {
-    return read(fd[0], e, sizeof(struct KeyEvent)) == sizeof(struct KeyEvent);
-}
-
-/*
- * For each keyboard, registers an asynchronous callback to run when
- * new input from the user is available from that keyboard. Then
- * sleeps indefinitely, ready to received asynchronous callbacks.
- */
-void monitor_kb(DeviceSelector *selector) {
-    kern_return_t kr;
-    CFMutableDictionaryRef matching_dictionary = IOServiceMatching(kIOHIDDeviceKey);
-    if(!matching_dictionary) {
-        print_iokit_error("IOServiceMatching");
-        return;
-    }
-    UInt32 value;
-    CFNumberRef cfValue;
-    value = kHIDPage_GenericDesktop;
-    cfValue = CFNumberCreate( kCFAllocatorDefault, kCFNumberSInt32Type, &value );
-    CFDictionarySetValue(matching_dictionary, CFSTR(kIOHIDDeviceUsagePageKey), cfValue);
-    CFRelease(cfValue);
-    value = kHIDUsage_GD_Keyboard;
-    cfValue = CFNumberCreate( kCFAllocatorDefault, kCFNumberSInt32Type, &value );
-    CFDictionarySetValue(matching_dictionary,CFSTR(kIOHIDDeviceUsageKey),cfValue);
-    CFRelease(cfValue);
-    listener_loop = CFRunLoopGetCurrent();
-    IONotificationPortRef notification_port = IONotificationPortCreate(kIOMainPortDefault);
-    if (!notification_port) {
-        print_iokit_error("IONotificationPortCreate");
-        CFRelease(matching_dictionary);
-        return;
-    }
-    CFRunLoopSourceRef notification_source = IONotificationPortGetRunLoopSource(notification_port);
-    CFRunLoopAddSource(listener_loop, notification_source, kCFRunLoopDefaultMode);
-
-    io_iterator_t iter = IO_OBJECT_NULL;
-    CFRetain(matching_dictionary);
-    kr = IOServiceAddMatchingNotification(notification_port,
-                                          kIOMatchedNotification,
-                                          matching_dictionary,
-                                          matched_callback,
-                                          selector,
-                                          &iter);
-    if(kr != KERN_SUCCESS) {
-        print_iokit_error("IOServiceAddMatchingNotification", kr);
-        IONotificationPortDestroy(notification_port);
-        CFRelease(matching_dictionary);
-        return;
-    }
-    matched_callback(selector, iter);
-
-    CFRetain(matching_dictionary);
-    kr = IOServiceAddMatchingNotification(notification_port,
-                                          kIOTerminatedNotification,
-                                          matching_dictionary,
-                                          terminated_callback,
-                                          NULL,
-                                          &iter);
-    if(kr != KERN_SUCCESS) {
-        print_iokit_error("IOServiceAddMatchingNotification", kr);
-        IONotificationPortDestroy(notification_port);
-        CFRelease(matching_dictionary);
-        return;
-    }
-    terminated_callback(NULL, iter);
-    CFRelease(matching_dictionary);
-    CFRunLoopRun();
-    for(std::pair<const io_service_t,IOHIDDeviceRef> p: source_device) {
-        kr = IOHIDDeviceClose(p.second,kIOHIDOptionsTypeSeizeDevice);
-        if(kr != KERN_SUCCESS) {
-            print_iokit_error("IOHIDDeviceClose", kr);
+    static void terminated(void *context, io_iterator_t iter) {
+        auto &self = *static_cast<Monitor *>(context);
+        while (auto service = IOIteratorNext(iter)) {
+            if (self.devices.count(service)) {
+                self.close_device(service);
+                if (self.selector.exact()) stop_input();
+            }
+            IOObjectRelease(service);
         }
-        CFRelease(p.second);
     }
-    source_device.clear();
-    IONotificationPortDestroy(notification_port);
+
+public:
+    explicit Monitor(DeviceSelector requested) : selector(std::move(requested)) {}
+
+    ~Monitor() {
+        while (!devices.empty()) close_device(devices.begin()->first);
+        if (arrivals) IOObjectRelease(arrivals);
+        if (removals) IOObjectRelease(removals);
+        if (port) IONotificationPortDestroy(port);
+    }
+
+    bool start() {
+        port = IONotificationPortCreate(kIOMainPortDefault);
+        if (!port) return false;
+        auto source = IONotificationPortGetRunLoopSource(port);
+        if (!source) return false;
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+        auto match = IOServiceMatching(kIOHIDDeviceKey);
+        if (!match) return false;
+        int page = kHIDPage_GenericDesktop, usage = kHIDUsage_GD_Keyboard;
+        auto pageValue = CFNumberCreate(nullptr, kCFNumberIntType, &page);
+        auto usageValue = CFNumberCreate(nullptr, kCFNumberIntType, &usage);
+        CFDictionarySetValue(match, CFSTR(kIOHIDDeviceUsagePageKey), pageValue);
+        CFDictionarySetValue(match, CFSTR(kIOHIDDeviceUsageKey), usageValue);
+        CFRelease(pageValue);
+        CFRelease(usageValue);
+
+        // Arm removals before taking the initial snapshot. Each registration
+        // consumes one reference to the matching dictionary.
+        CFRetain(match);
+        auto result = IOServiceAddMatchingNotification(port, kIOTerminatedNotification,
+                                                       match, terminated, this, &removals);
+        if (result != KERN_SUCCESS) {
+            CFRelease(match);
+            print_iokit_error("Register keyboard removals", result);
+            return false;
+        }
+        terminated(this, removals);
+        result = IOServiceAddMatchingNotification(port, kIOMatchedNotification,
+                                                   match, matched, this, &arrivals);
+        if (result != KERN_SUCCESS) {
+            print_iokit_error("Register keyboard arrivals", result);
+            return false;
+        }
+        matched(this, arrivals);
+        return !stopped;
+    }
+};
+
+static void monitor_kb(DeviceSelector selector, std::promise<bool> ready) {
+    Monitor monitor(std::move(selector));
+    bool started = monitor.start();
+    ready.set_value(started);
+    while (started && !stopped) {
+        if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, true) == kCFRunLoopRunFinished)
+            stop_input();
+    }
 }
 
-/*
- * Opens and seizes input from each keyboard device whose product name
- * matches the parameter (if NULL is received, then it opens all
- * keyboard devices). Spawns a thread to receive asynchronous input
- * and opens a pipe for this thread to send key event data to the main
- * thread.
- *
- * Loads a karabiner kernel extension that will send key events
- * back to the OS.
- */
-extern "C" int grab_kb(char *product, uint64_t registry_id, uint8_t use_registry_id) {
-    // Source
-    if (pipe(fd) == -1) {
-        std::cerr << "pipe error: " << errno << std::endl;
-        return errno;
+extern "C" int grab_kb(const char *product, uint64_t id, uint16_t vendor,
+                       uint16_t product_id, const char *serial) {
+    DeviceSelector selector{id, vendor, product_id, serial ? serial : "",
+                            product ? product : "", serial != nullptr, product != nullptr};
+    stopped = false;
+    events.clear();
+    std::promise<bool> ready;
+    auto started = ready.get_future();
+    listener = std::thread(monitor_kb, std::move(selector), std::move(ready));
+    if (!started.get()) {
+        listener.join();
+        return 1;
     }
-    if(product && !use_registry_id) {
-        selector.product = strdup(product);
+    if (init_sink() != 0 || stopped) {
+        stop_input();
+        listener.join();
+        exit_sink();
+        return 1;
     }
-    selector.use_registry_id = use_registry_id;
-    selector.registry_id = registry_id;
-    thread = std::thread{monitor_kb, &selector};
-    // Sink
-    return init_sink();
+    return 0;
 }
 
-/*
- * Releases the resources needed to receive key events from and send
- * key events to the OS.
- */
 extern "C" int release_kb() {
-    int retval = 0;
-    kern_return_t kr;
-    // Source
-    if(thread.joinable() && listener_loop) {
-        CFRunLoopStop(listener_loop);
-        thread.join();
-    } else {
-        std::cerr << "No thread was running!" << std::endl;
-    }
-    if(selector.product) {
-        free(selector.product);
-        selector.product = nullptr;
-    }
-    if (close(fd[0]) == -1) {
-        std::cerr << "close error: " << errno << std::endl;
-        retval = 1;
-    }
-    if (close(fd[1]) == -1) {
-        std::cerr << "close error: " << errno << std::endl;
-        retval = 1;
-    }
-    // Sink
-    if(exit_sink()) retval = 1;
-    return retval;
+    stop_input();
+    if (listener.joinable()) listener.join();
+    return exit_sink();
 }

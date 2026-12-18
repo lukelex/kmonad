@@ -174,6 +174,7 @@ data IToken
   | KLowLevelHookSource
   | KIOKitSource (Maybe Text)
   | KIOKitRegistryID Word64
+  | KIOKitSerial Word16 Word16 Text
   deriving (Show, Eq)
 
 -- | All different output-tokens KMonad can take
