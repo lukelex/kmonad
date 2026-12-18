@@ -63,7 +63,7 @@ int init_sink() {
             return 1;
         }
         for (int i = 0; ; ++i) {
-            if (stopped || i == 100) {
+            if (input_queue.stopped() || i == 100) {
                 print_iokit_error("Virtual keyboard unavailable");
                 return 1;
             }

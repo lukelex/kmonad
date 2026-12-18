@@ -62,11 +62,11 @@ int init_sink() {
                                                     });
     /**/
     client->async_start();
-    for (int i = 0; i < 100 && !stopped; ++i) {
+    for (int i = 0; i < 100 && !input_queue.stopped(); ++i) {
         if (sink_ready) return 0;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    if (!stopped) print_iokit_error("Karabiner virtual keyboard not ready; check DriverKit");
+    if (!input_queue.stopped()) print_iokit_error("Karabiner virtual keyboard not ready; check DriverKit");
     return 1;
 }
 

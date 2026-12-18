@@ -18,6 +18,7 @@ description:
 
 extra-source-files:
     c_src/mac/keyio_mac.hpp
+    c_src/mac/capture.hpp
     c_src/mac/selector.hpp
     c_src/mac/keyboard-properties.h
     c_src/mac/list-keyboards.c

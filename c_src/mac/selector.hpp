@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstddef>
 #include <string>
 
 struct Keyboard {
@@ -32,7 +33,7 @@ struct DeviceSelector {
 // expose multiple keyboard services with identical identifying properties.
 enum class Selection { missing, unique, ambiguous };
 
-inline Selection selection(size_t matches) {
+inline Selection selection(std::size_t matches) {
     return matches == 0 ? Selection::missing :
            matches == 1 ? Selection::unique : Selection::ambiguous;
 }
