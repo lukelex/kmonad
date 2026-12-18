@@ -300,6 +300,10 @@ podman run --rm -it -v ${PWD}:/host/ --security-opt label=disable kmonad-builder
 
 ### Windows environment
 
+The Windows hook captures keyboards together. No per-device driver is
+bundled. See [device-specific suppression](windows-device-isolation.md)
+for the feasibility test and deployment requirements.
+
 I have little experience with Haskell under windows, but I managed to compile
 `kmonad` under Windows 10 using a [Haskell platform
 installation](https://www.haskell.org/platform). I also needed to install

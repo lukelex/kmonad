@@ -30,6 +30,7 @@ extra-doc-files:
     doc/faq.md
     doc/hardware-macro-keys.md
     doc/quick-reference.md
+    doc/windows-device-isolation.md
     keymap/tutorial.kbd
 
 flag kext
