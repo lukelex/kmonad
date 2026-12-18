@@ -29,6 +29,9 @@ extra-source-files:
     test/windows/trial-test.cpp
     test/windows/probe.cpp
     test/windows/hook-test.c
+    test/desktop-ffi/Main.hs
+    test/desktop-ffi/stub.c
+    test/desktop-ffi/run.sh
 
 extra-doc-files:
     changelog.md

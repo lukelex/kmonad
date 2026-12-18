@@ -109,6 +109,7 @@ int send_key(T &keyboard, struct KeyEvent *e) {
  * represents a virtual keyboard).
  */
 extern "C" int send_key(struct KeyEvent *e) {
+    if (!connect || input_queue.stopped()) return 1;
     auto usage_page = pqrs::karabiner_virtual_hid_device::usage_page(e->page);
     if(usage_page == pqrs::karabiner_virtual_hid_device::usage_page::keyboard_or_keypad)
         return send_key(keyboard, e);

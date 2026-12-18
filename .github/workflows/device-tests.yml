@@ -39,5 +39,20 @@ jobs:
           ./trial.exe
           curl -fsSL https://github.com/oblitum/Interception/releases/download/v1.0.1/Interception.zip -o sdk.zip
           echo 'ad038963d6413055765128b0b931f6e765147c9916dba79e65d872b261f9af10  sdk.zip' | sha256sum -c -
-          unzip sdk.zip 'Interception/library/*'
+          python -c "import zipfile; z = zipfile.ZipFile('sdk.zip'); z.extractall(members=['Interception/library/interception.h', 'Interception/library/x64/interception.lib'])"
           g++ -std=c++14 -Wall -Wextra -Werror -IInterception/library test/windows/probe.cpp Interception/library/x64/interception.lib -luser32 -o probe.exe
+  ffi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.6.7'
+      - name: Test desktop adapters against deterministic native failures
+        run: |
+          cabal update
+          cabal test all --enable-tests --test-show-details=direct
+          bash test/desktop-ffi/run.sh

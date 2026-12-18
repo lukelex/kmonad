@@ -86,8 +86,9 @@ iokitClose :: HasLogFunc e => EvBuf -> RIO e ()
 iokitClose b = do
   logInfo "Closing IOKit devices"
   liftIO $ do
-    _ <- release_kb
+    result <- release_kb
     free $ b^.buffer
+    unless (result == 0) $ throwIO $ userError "IOKit keyboard release failed"
 
 -- | Get a new 'KeyEvent' from Mac
 --

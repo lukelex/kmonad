@@ -43,6 +43,7 @@ int init_sink() {
     });
     client->error_occurred.connect([](auto&& error_code) {
                                        std::cout << "error_occurred " << error_code << std::endl;
+                                       if (sink_ready) stop_input();
                                    });
     client->driver_connected.connect([](auto&& driver_connected) {
                                                static std::optional<bool> previous_value;
@@ -97,6 +98,7 @@ int send_key(T &keyboard, struct KeyEvent *e) {
  * represents a virtual keyboard).
  */
 extern "C" int send_key(struct KeyEvent *e) {
+    if (!sink_ready || input_queue.stopped()) return 1;
     auto usage_page = pqrs::hid::usage_page::value_t(e->page);
     if(usage_page == pqrs::hid::usage_page::keyboard_or_keypad)
         return send_key(keyboard, e);
