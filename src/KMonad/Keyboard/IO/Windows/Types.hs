@@ -42,19 +42,16 @@ import qualified Data.Foldable as NE (minimumBy, maximumBy)
 data WinError
   = NoWinKeycodeTo   Keycode    -- ^ Error translating to 'WinKeycode'
   | NoWinKeycodeFrom WinKeycode -- ^ Error translating from 'WinKeycode'
-  | UnexpetedNumberOfBytesRead Word32 -- ^ Bug in 'keyio_win.c'. We only write 'sizeof (undefined :: KeyEvent)'
-  | WinErrorWhileReadingPipe Word32 -- ^ 'ReadFile' in 'keyio_win.c' exited with failure
+  | WinHookError Word32
+  | WinSendError Word32
 
 instance Exception WinError
 instance Show WinError where
   show e = case e of
     NoWinKeycodeTo   c -> "Cannot translate to windows keycode: "   <> show c
     NoWinKeycodeFrom i -> "Cannot translate from windows keycode: " <> showHex i ""
-    UnexpetedNumberOfBytesRead read ->
-      "Unexpeted bytes read from low-level hook. Read "
-      <> show read <> " bytes should be exactly "
-      <> show (sizeOf (undefined :: WinKeyEvent)) <> " bytes."
-    WinErrorWhileReadingPipe e -> "Could not read from low-level hook. Read aborted with error: 0x" ++ showHex e ""
+    WinHookError err -> "Windows keyboard hook failed: " <> show err
+    WinSendError err -> "Windows SendInput failed: " <> show err
 
 --------------------------------------------------------------------------------
 -- $typ

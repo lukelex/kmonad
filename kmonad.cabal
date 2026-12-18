@@ -28,6 +28,7 @@ extra-source-files:
     test/windows/trial.hpp
     test/windows/trial-test.cpp
     test/windows/probe.cpp
+    test/windows/hook-test.c
 
 extra-doc-files:
     changelog.md

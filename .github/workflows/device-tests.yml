@@ -33,6 +33,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
+          gcc -std=c11 -Wall -Wextra -Werror test/windows/hook-test.c -luser32 -o hook.exe
+          ./hook.exe
           g++ -std=c++14 -Wall -Wextra -Werror test/windows/trial-test.cpp -o trial.exe
           ./trial.exe
           curl -fsSL https://github.com/oblitum/Interception/releases/download/v1.0.1/Interception.zip -o sdk.zip

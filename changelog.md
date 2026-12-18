@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Fixed
 
+- Windows now reports hook startup and output failures, wakes an idle
+  listener on shutdown, and releases held outputs after stopping key repeat.
+
 ## 0.4.5 – 2026-05-03
 
 ### Breaking
