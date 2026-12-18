@@ -81,4 +81,25 @@ int main() {
     t = both();
     t.remap(false);
     assert(!t.advance()); // stuck
+
+    // The three observers can disagree. Reject independently duplicated,
+    // missing or misrouted evidence even if the other observers are perfect.
+    for (int bad = 0; bad < 3; ++bad) {
+        for (int fault = 0; fault < 3; ++fault) {
+            t = baseline();
+            for (int stream = 0; stream < 3; ++stream) {
+                for (int event = 0; event < 2; ++event) {
+                    if (stream == bad && fault == 0 && event == 1) continue;
+                    bool up = (event == 1) != (stream == bad && fault == 1);
+                    int count = stream == bad && fault == 2 ? 2 : 1;
+                    while (count--) {
+                        if (stream == 0) t.physical(11, b, up);
+                        if (stream == 1) t.legacy(b, up);
+                        if (stream == 2) t.remap(up);
+                    }
+                }
+            }
+            assert(!t.advance());
+        }
+    }
 }

@@ -45,17 +45,21 @@ struct Filter {
         return expected;
     }
 
-    void stop() {
-        if (!context) return;
+    bool stop() {
+        if (!context) return true;
+        bool released = true;
         if (held) {
             InterceptionKeyStroke release{trial::b, INTERCEPTION_KEY_UP, 0};
             InterceptionStroke packet{};
             std::memcpy(packet, &release, sizeof release);
-            interception_send(context, slot, &packet, 1);
+            released = interception_send(context, slot, &packet, 1) == 1;
+            held = false;
         }
         interception_set_filter(context, selected, INTERCEPTION_FILTER_KEY_NONE);
+        bool cleared = interception_get_filter(context, slot) == INTERCEPTION_FILTER_KEY_NONE;
         interception_destroy_context(context);
         context = nullptr;
+        return released && cleared;
     }
     ~Filter() { stop(); }
 };
@@ -83,6 +87,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         return 0;
     }
     case WM_CLOSE:
+    case WM_SYSKEYDOWN:
+    case WM_SYSKEYUP:
     case WM_KILLFOCUS:
     case WM_INPUT_DEVICE_CHANGE:
         run.failed = true;
@@ -144,15 +150,22 @@ int main(int argc, char **argv) {
         if (GetForegroundWindow() != window || !filter.pump()) break;
         if (next_phase) {
             next_phase = false;
+            const auto step = run.phase;
+            const auto raw = run.raw, application = run.application;
+            const bool filtered = run.filtered.released;
             if (!run.advance()) break;
+            // Each released pair is exactly one make and one break. Report
+            // only validated counts, never handles or arbitrary key data.
+            std::printf("step=%d filtered_A=%d raw_A=%d raw_B=%d app_A=%d app_B=%d\n",
+                        int(step) + 1, filtered, raw.original.released, raw.replacement.released,
+                        application.original.released, application.replacement.released);
             if (run.phase == trial::mapped && !filter.start()) break;
-            if (!run.active()) filter.stop();
+            if (!run.active() && !filter.stop()) break;
             InvalidateRect(window, nullptr, TRUE);
         }
         if (!filter.context) Sleep(1);
     }
-    filter.stop();
-    bool passed = !run.failed && run.phase == trial::complete;
+    bool passed = filter.stop() && !run.failed && run.phase == trial::complete;
     if (passed) std::puts("PASS: A/B isolation and return to pass-through");
     else std::fprintf(stderr, "FAIL: incomplete or invalid evidence at step %d\n", int(run.phase) + 1);
     return passed ? 0 : 1;

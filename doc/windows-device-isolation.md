@@ -7,8 +7,8 @@ needed to decide which physical packet to suppress.
 `Args/Parser.hs` and the Windows `pickInput` / `pickOutput` in `Args/Joiner.hs`
 pair `(low-level-hook)` with `(send-event-sink)`. In `c_src/keyio_win.c`,
 `keyHandler` passes injected input onward, writes the virtual key and action
-to a pipe, then returns 1 to suppress the event. `sendKey` uses `SendInput`.
-The loss of physical origin happens **before** the pipe:
+to a bounded queue, then returns 1 to suppress the event. `sendKey` uses `SendInput`.
+The loss of physical origin happens **before** the queue:
 
 - [`KBDLLHOOKSTRUCT`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-kbdllhookstruct)
   supplies virtual key, scan code, flags, time and extra info, no device handle.
@@ -55,7 +55,11 @@ Loss of focus, topology change, unexpected keys, repeats, missing releases,
 leakage, duplicates or a wrong source invalidate the trial. The probe checks
 the driver's selected A stream, Raw Input handles and application scan codes
 independently. It does not pair timestamps. Repeat with the target swapped.
-Record the command, exit status, OS build and security settings. A pass is
+Record the command, exit status, OS build and security settings. Save the
+six `step=` lines and final verdict for each direction. Each count is one
+complete make/break pair; only validated steps are printed. In step 5 expect
+`filtered_A=1 raw_A=1 raw_B=1 app_A=1 app_B=1`. In step 6 expect
+`filtered_A=0 raw_A=1 raw_B=0 app_A=1 app_B=0`. A pass is
 evidence only for that trial, not for device identity or crash recovery.
 
 The portable evidence checker can run without any driver:
