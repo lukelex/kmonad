@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <deque>
 #include <future>
 #include <iostream>
@@ -91,6 +92,7 @@ static Keyboard describe_keyboard(io_service_t service) {
 // each seized service until removal so its Mach port name cannot be reused.
 class Monitor {
     DeviceSelector selector;
+    bool sink_started = false;
     IONotificationPortRef port = nullptr;
     io_iterator_t arrivals = IO_OBJECT_NULL, removals = IO_OBJECT_NULL;
     std::map<io_service_t, IOHIDDeviceRef> devices;
@@ -155,6 +157,12 @@ class Monitor {
                 break;
             }
         }
+        // Never hold a physical keyboard while waiting for DriverKit. A
+        // missing or ambiguous exact selector must not create a sink either.
+        if (!stopped && !self.sink_started) {
+            self.sink_started = true;
+            if (init_sink() != 0) stop_input();
+        }
         for (auto service : candidates) {
             if (!stopped && !self.seize(service) && self.selector.exact()) stop_input();
             IOObjectRelease(service);
@@ -216,7 +224,11 @@ public:
             return false;
         }
         matched(this, arrivals);
-        return !stopped;
+        if (stopped) {
+            if (sink_started) exit_sink();
+            return false;
+        }
+        return true;
     }
 };
 
@@ -241,12 +253,6 @@ extern "C" int grab_kb(const char *product, uint64_t id, uint16_t vendor,
     listener = std::thread(monitor_kb, std::move(selector), std::move(ready));
     if (!started.get()) {
         listener.join();
-        return 1;
-    }
-    if (init_sink() != 0 || stopped) {
-        stop_input();
-        listener.join();
-        exit_sink();
         return 1;
     }
     return 0;
