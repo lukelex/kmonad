@@ -43,7 +43,8 @@ expectFailure action = do
 
 main :: IO ()
 main = do
-  let run action = runRIO (mempty :: LogFunc) action
+  let run :: RIO LogFunc a -> IO a
+      run = runRIO (mempty :: LogFunc)
   src <- run source
   snk <- run sink
   configure 0
