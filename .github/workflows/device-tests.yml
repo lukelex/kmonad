@@ -1,0 +1,41 @@
+name: Device isolation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run portable capture and suppression tests
+        if: runner.os != 'Windows'
+        run: |
+          c++ -std=c++14 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined test/mac-selector.cpp -o "$RUNNER_TEMP/selector"
+          "$RUNNER_TEMP/selector"
+          c++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined test/windows/trial-test.cpp -o "$RUNNER_TEMP/trial"
+          "$RUNNER_TEMP/trial"
+      - name: Check native IOKit startup, cleanup and both output drivers
+        if: runner.os == 'macOS'
+        run: |
+          make -C c_src/mac test
+          git submodule update --init --depth 1
+          cd c_src/mac
+          clang++ -std=c++14 -fsyntax-only -IKarabiner-VirtualHIDDevice/dist/include kext.cpp
+          clang++ -std=c++20 -fsyntax-only -IKarabiner-DriverKit-VirtualHIDDevice/include/pqrs/karabiner/driverkit -IKarabiner-DriverKit-VirtualHIDDevice/vendor/vendor/include dext.cpp
+      - name: Run Windows trial tests and link the hardware probe
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          g++ -std=c++14 -Wall -Wextra -Werror test/windows/trial-test.cpp -o trial.exe
+          ./trial.exe
+          curl -fsSL https://github.com/oblitum/Interception/releases/download/v1.0.1/Interception.zip -o sdk.zip
+          echo 'ad038963d6413055765128b0b931f6e765147c9916dba79e65d872b261f9af10  sdk.zip' | sha256sum -c -
+          unzip sdk.zip 'Interception/library/*'
+          g++ -std=c++14 -Wall -Wextra -Werror -IInterception/library test/windows/probe.cpp Interception/library/x64/interception.lib -luser32 -o probe.exe
