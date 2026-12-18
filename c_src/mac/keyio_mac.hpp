@@ -24,6 +24,7 @@ int init_sink(void);
 int exit_sink(void);
 
 static std::thread listener;
+static std::mutex lifetime;
 static InputQueue input_queue;
 
 static void print_iokit_error(const char *name, int result = 0) {
@@ -217,6 +218,8 @@ static void monitor_kb(DeviceSelector selector, std::promise<bool> ready) {
 
 extern "C" int grab_kb(const char *product, uint64_t id, uint16_t vendor,
                        uint16_t product_id, const char *serial) {
+    std::lock_guard<std::mutex> lock(lifetime);
+    if (listener.joinable()) return 1;
     DeviceSelector selector{id, vendor, product_id, serial ? serial : "",
                             product ? product : "", serial != nullptr, product != nullptr};
     input_queue.reset();
@@ -231,7 +234,9 @@ extern "C" int grab_kb(const char *product, uint64_t id, uint16_t vendor,
 }
 
 extern "C" int release_kb() {
+    std::lock_guard<std::mutex> lock(lifetime);
+    if (!listener.joinable()) return 0;
     stop_input();
-    if (listener.joinable()) listener.join();
+    listener.join();
     return exit_sink();
 }

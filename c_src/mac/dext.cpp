@@ -72,10 +72,16 @@ int init_sink() {
 }
 
 int exit_sink() {
+    sink_ready = false;
     client->async_virtual_hid_keyboard_reset();
     delete client;
     client = nullptr;
     pqrs::dispatcher::extra::terminate_shared_dispatcher();
+    keyboard.keys.clear();
+    top_case.keys.clear();
+    apple_keyboard.keys.clear();
+    consumer.keys.clear();
+    generic_desktop.keys.clear();
     return 0;
 }
 
@@ -98,6 +104,7 @@ int send_key(T &keyboard, struct KeyEvent *e) {
  * represents a virtual keyboard).
  */
 extern "C" int send_key(struct KeyEvent *e) {
+    std::lock_guard<std::mutex> lock(lifetime);
     if (!sink_ready || input_queue.stopped()) return 1;
     auto usage_page = pqrs::hid::usage_page::value_t(e->page);
     if(usage_page == pqrs::hid::usage_page::keyboard_or_keypad)

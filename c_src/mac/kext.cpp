@@ -37,6 +37,12 @@ int exit_sink() {
             retval = 1;
         }
     }
+    connect = service = IO_OBJECT_NULL;
+    keyboard.keys.clear();
+    top_case.keys.clear();
+    apple_keyboard.keys.clear();
+    consumer.keys.clear();
+    generic_desktop.keys.clear();
     return retval;
 }
 
@@ -53,10 +59,9 @@ int init_sink() {
         print_iokit_error("IOServiceOpen", kr);
         return kr;
     }
-    //std::this_thread::sleep_for(std::chrono::milliseconds(10000));
-    //setuid(501);
     {
         pqrs::karabiner_virtual_hid_device::properties::keyboard_initialization properties;
+        properties.country_code = 33;
         kr = pqrs::karabiner_virtual_hid_device_methods::initialize_virtual_hid_keyboard(connect, properties);
         if (kr != KERN_SUCCESS) {
             print_iokit_error("initialize_virtual_hid_keyboard", kr);
@@ -80,15 +85,6 @@ int init_sink() {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
-    {
-        pqrs::karabiner_virtual_hid_device::properties::keyboard_initialization properties;
-        properties.country_code = 33;
-        kr = pqrs::karabiner_virtual_hid_device_methods::initialize_virtual_hid_keyboard(connect, properties);
-        if (kr != KERN_SUCCESS) {
-            print_iokit_error("initialize_virtual_hid_keyboard", kr);
-            return kr;
-        }
-    }
     return 0;
 }
 
@@ -109,6 +105,7 @@ int send_key(T &keyboard, struct KeyEvent *e) {
  * represents a virtual keyboard).
  */
 extern "C" int send_key(struct KeyEvent *e) {
+    std::lock_guard<std::mutex> lock(lifetime);
     if (!connect || input_queue.stopped()) return 1;
     auto usage_page = pqrs::karabiner_virtual_hid_device::usage_page(e->page);
     if(usage_page == pqrs::karabiner_virtual_hid_device::usage_page::keyboard_or_keypad)
