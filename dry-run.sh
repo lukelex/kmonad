@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run from the repo root with two -rtsopts builds and GNU time.
+# Run this from the KMonad repo root so we can read the US ANSI template.
 set -eu
-before=${1:?baseline executable}
-after=${2:?candidate executable}
+before=${1:?Pass the path to KMonad before the change as the first argument.}
+after=${2:?Pass the path to KMonad after the change as the second argument.}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 src=$(sed -n '/^(defsrc$/,/^)/p' keymap/template/us_ansi_100.kbd)
@@ -15,7 +15,9 @@ for layers in 1 10 50; do
       echo "${src/defsrc/deflayer layer$i}"
     done
   } > "$dir/input.kbd"
+  # Skip round 0 in the CSV. It warms up both builds.
   for round in {0..10}; do
+    # Alternate so the same build doesn't always go first.
     order=(before after)
     if ((round % 2)); then order=(after before); fi
     for build in "${order[@]}"; do
