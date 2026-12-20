@@ -70,6 +70,16 @@ spec = do
       tapped k = [Output (mkPress k), Output (mkRelease k)]
       finish = key 0 (mkRelease KeyA)
       duplicate = [SCmpSeqDelay 1, SCmpSeqDelay 2]
+  it "emits the correct pair for every keycode as a nested tap" $
+    forM_ [minBound .. maxBound] $ \c -> do
+      let b = B.emitB c
+      scenario (B.onPress (runAction (b^.B.tapAction))) (pure ())
+        `shouldBe` ((), tapped c, 0)
+  it "taps the last key immediately when a macro is nested in another macro" $
+    forM_ [KTapMacro,KTapMacroRelease] $ \make -> do
+      b <- joined [] (KTapMacro [make seqButtons (Just 8), KEmit KeyB] Nothing)
+      scenario b (pure ()) `shouldBe`
+        ((), tapped KeyO <> [Pause 8] <> tapped KeyC <> [Output (mkPress KeyB)], 1)
   it "only validates duplicate compose delays when a compose binding is used" $ do
     void $ joined duplicate (KEmit KeyA)
     joined duplicate compose `shouldThrow` message "Duplicate setting in 'defcfg': cmp-seq-delay"

@@ -70,6 +70,7 @@ import KMonad.Keyboard
 import KMonad.Util
 
 import qualified RIO.HashSet as S
+import qualified RIO.Vector.Boxed as V
 
 --------------------------------------------------------------------------------
 -- $but
@@ -149,9 +150,14 @@ press b = do
 -- | A button that emits a Press of a keycode when pressed, and a release when
 -- released.
 emitB :: Keycode -> Button
-emitB c = mkButton
-  (emit $ mkPress c)
-  (emit $ mkRelease c)
+emitB c = fromMaybe (emitButton c) (emitButtons V.!? fromEnum c)
+
+-- These actions are immutable. Press state belongs to each binding's BEnv.
+emitButtons :: V.Vector Button
+emitButtons = V.fromList (map emitButton [minBound .. maxBound])
+
+emitButton :: Keycode -> Button
+emitButton c = mkButton (emit (mkPress c)) (emit (mkRelease c))
 
 -- | A button that emits only a Press of a keycode.
 pressOnly :: Keycode -> Button
@@ -523,22 +529,22 @@ multiTap l bs = onPress' tap' $ hold True *> go bs
 -- | Create a 'Button' that performs a series of taps on press. Note that the
 -- last button is only released when the tapMacro itself is released.
 tapMacro :: [Button] -> Button
-tapMacro bs = mkButton' (go False bs) (pure ()) (go True bs)
-  where
-    go _ []      = pure ()
-    go False [b]     = press b
-    go True [b] = tap b
-    go forceTap (b:rst) = tap b >> go forceTap rst
+tapMacro = macroWith press
 
 -- | Create a 'Button' that performs a series of taps on press,
 -- except for the last Button, which is tapped on release.
 tapMacroRelease :: [Button] -> Button
-tapMacroRelease bs = mkButton' (go False bs) (pure ()) (go True bs)
+tapMacroRelease = macroWith (\b -> awaitMy Release (tap b $> Catch))
+
+-- The final key differs only on a physical press. When nested, both
+-- variants tap the entire sequence immediately.
+macroWith :: (forall m. MonadK m => Button -> m ()) -> [Button] -> Button
+macroWith finish bs = mkButton' (go finish bs) (pure ()) (go tap bs)
   where
-    go _ []      = pure ()
-    go False [b]     = awaitMy Release $ tap b >> pure Catch
-    go True [b] = tap b
-    go forceTap (b:rst) = tap b >> go forceTap rst
+    go :: MonadK m => (Button -> m ()) -> [Button] -> m ()
+    go _ [] = pure ()
+    go lastStep [b] = lastStep b
+    go lastStep (b:rest) = tap b >> go lastStep rest
 
 -- | Switch to a layer for a period of time, then automatically switch back
 layerDelay :: Milliseconds -> LayerTag -> Button
