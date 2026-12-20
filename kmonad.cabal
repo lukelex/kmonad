@@ -198,7 +198,7 @@ benchmark events
   hs-source-dirs: bench
   default-language: Haskell2010
   ghc-options: -Wall -rtsopts -threaded
-  build-depends: base, kmonad, rio
+  build-depends: base, kmonad, rio, time
 
 test-suite spec
   main-is: Spec.hs
@@ -216,6 +216,7 @@ test-suite spec
     , mtl
     , QuickCheck
     , rio
+    , time
   if os(linux)
     build-depends: cereal
   other-modules:
@@ -229,6 +230,7 @@ test-suite spec
       KMonad.LayerSpec
       KMonad.LinuxEventSpec
       KMonad.PipelineSpec
+      KMonad.TimeSpec
       KMonad.ButtonSpec
   default-language:
       Haskell2010

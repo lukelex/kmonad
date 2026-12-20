@@ -3,6 +3,9 @@
 module Main where
 
 import KMonad.Keyboard
+import qualified KMonad.Gesture as G
+import Data.Time.Clock.System (SystemTime(..))
+import KMonad.Util (tDiff)
 import KMonad.Keyboard.ComposeSeq (ssComposed)
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
@@ -27,6 +30,25 @@ main = do
   runRIO (mempty :: LogFunc) $ flip runContT pure $ do
     let run name action = when (null args || name `elem` args) $
           lift $ replicateM_ 500000 action
+    -- Read mutable inputs to avoid sharing one evaluated result across runs.
+    stamp <- newIORef (MkSystemTime 1700000001 1234567)
+    run "elapsed" $ do
+      end <- readIORef stamp
+      evaluate (tDiff (MkSystemTime 1700000000 987654321) end)
+    key <- newIORef (mkPress KeyA)
+    run "display" $ readIORef key >>= evaluate . T.length . textDisplay
+    when (null args || "gesture" `elem` args) $ lift $ do
+      input <- newIORef (T.unwords (replicate 16 "C-S-a b c"))
+      replicateM_ 5000 $ do
+        text <- readIORef input
+        case G.prsGesture text of
+          Left err -> throwString (show err)
+          Right g -> void $ evaluate (length (G._gesture g))
+    when (null args || "around" `elem` args) $ lift $ do
+      input <- newIORef (foldMap G.tap [1..64 :: Int])
+      replicateM_ 20000 $ do
+        g <- readIORef input
+        void $ evaluate (G.around 0 g)
     hooks <- H.mkHooks (EventSrc (pure ()) (const (pure (Just (mkPress KeyA)))))
     run "hooks" (pullESrc (H.pull hooks))
     run "active" $ do
