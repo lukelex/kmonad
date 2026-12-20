@@ -15,6 +15,7 @@ import KMonad.Prelude
 import KMonad.Keyboard.Keycode
 
 import qualified KMonad.Util.LayerStack as Ls
+import qualified RIO.Vector.Boxed as V
 
 --------------------------------------------------------------------------------
 -- $event
@@ -43,8 +44,20 @@ mkKeyEvent = KeyEvent
 
 -- | A 'Display' instance for 'KeyEvent's that prints them out nicely.
 instance Display KeyEvent where
-  textDisplay (KeyEvent Press c) = "Press " <> textDisplay c
-  textDisplay (KeyEvent Release c) = "Release " <> textDisplay c
+  textDisplay (KeyEvent s c) = fromMaybe (eventLabel s c) (labels V.!? fromEnum c)
+    where
+      labels = case s of
+        Press -> pressLabels
+        Release -> releaseLabels
+
+-- As with keycode names, each boxed label is formatted on first use.
+pressLabels, releaseLabels :: V.Vector Text
+pressLabels = V.fromList (map (eventLabel Press) [minBound .. maxBound])
+releaseLabels = V.fromList (map (eventLabel Release) [minBound .. maxBound])
+
+eventLabel :: Switch -> Keycode -> Text
+eventLabel Press c = "Press " <> textDisplay c
+eventLabel Release c = "Release " <> textDisplay c
 
 -- | An 'Ord' instance, where Press > Release, and otherwise we 'Ord' on the
 -- 'Keycode'
