@@ -1,5 +1,6 @@
 {-# LANGUAGE NoImplicitPrelude, OverloadedStrings #-}
 -- cabal bench typing --benchmark-options='200000 +RTS -N2 -s'
+-- cabal bench typing --benchmark-options='profile 200000 500 warn +RTS -N2 -s'
 module Main where
 
 import GHC.Clock (getMonotonicTimeNSec)
@@ -11,6 +12,7 @@ import KMonad.Args.Types (CfgToken(..))
 import KMonad.Keyboard.IO.Linux.DeviceSource (decode64)
 import KMonad.Keyboard.IO.Linux.Types
 import KMonad.Prelude
+import Profile
 import qualified RIO.ByteString as B
 import System.Environment (getArgs)
 import System.IO (putStrLn)
@@ -53,12 +55,15 @@ record e = B.replicate 16 0 <> B.pack [1,0,fromIntegral (fromEnum (e^.keycode)),
 main :: IO ()
 main = do
   args <- getArgs
-  rounds <- case args of
-    [] -> pure 1000
-    [n] | Just k <- readMaybe n, k > 0 -> pure k
-    _ -> fail "expected a positive round count"
-  result <- timeout 300000000 $ runRIO (mempty :: LogFunc) $ do
-    cfg <- either (throwString . show) joinConfigIO (parseTokens config)
+  (rounds, layers, mode, profile) <- case args of
+    [] -> pure (1000, 0, "quiet", False)
+    [n] | Just k <- readMaybe n, k > 0 -> pure (k, 0, "quiet", False)
+    ["profile",n,l,m] | Just k <- readMaybe n, k > 0, Just x <- readMaybe l, x >= 0 ->
+      pure (k, x, m, True)
+    _ -> fail "expected rounds or profile rounds extra-layers quiet|warn|debug"
+  (onInput, onOutput, report) <- if profile then probes rounds else pure (const (pure ()), const (pure ()), pure ())
+  result <- timeout 300000000 $ withLogger mode $ \logger -> runRIO logger $ do
+    cfg <- either (throwString . show) joinConfigIO (parseTokens (config <> extraLayers layers))
     held <- newEmptyTMVarIO
     -- Buffered X must follow Escape. Wait for the actual hold action before
     -- releasing I, so the test never relies on a sleep to simulate a hold.
@@ -80,6 +85,7 @@ main = do
           case decode64 bytes of
             Right raw | Just e <- fromLinuxKeyEvent raw -> do
               when (e == mkRelease KeyI) $ atomically $ takeTMVar held
+              liftIO $ onInput e
               pure e
             _ -> throwString "invalid virtual input"
     snk <- mkKeySink (pure ()) pure $ \() actual -> do
@@ -87,6 +93,7 @@ main = do
       n <- readIORef count
       case remaining of
         wanted:rest | actual == wanted -> do
+          liftIO $ onOutput actual
           writeIORef outputs rest
           modifyIORef' count (+1)
           when (actual == mkPress KeyRightCtrl) $ atomically $ putTMVar held ()
@@ -101,5 +108,6 @@ main = do
     pure (rounds * 10 + timers * 3 + 1, total, fromIntegral (end-start) / 1e9 :: Double)
   case result of
     Nothing -> fail "typing timed out"
-    Just (keys, events, seconds) -> putStrLn $
-      show keys <> " keystrokes, " <> show events <> " outputs verified in " <> show seconds <> " s"
+    Just (keys, events, seconds) -> do
+      report
+      putStrLn $ show keys <> " keystrokes, " <> show events <> " outputs verified in " <> show seconds <> " s"
