@@ -88,7 +88,21 @@ jobs:
         run: |
           stack test \
             --fast --no-terminal --skip-msys \
+            ${{ runner.os == 'Linux' && matrix.resolver == 'lts-22' && '--coverage' || '' }} \
             --resolver=${{ matrix.resolver }} --system-ghc
+
+      - name: Locate coverage report
+        if: runner.os == 'Linux' && matrix.resolver == 'lts-22'
+        id: coverage
+        run: echo "dir=$(stack path --local-hpc-root --resolver=${{ matrix.resolver }} --system-ghc)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload coverage report
+        if: runner.os == 'Linux' && matrix.resolver == 'lts-22'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpc-linux
+          path: ${{ steps.coverage.outputs.dir }}
+          if-no-files-found: error
 
       - name: Build and test (macOS, dext)
         shell: bash

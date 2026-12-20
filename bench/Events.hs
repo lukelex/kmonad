@@ -1,0 +1,40 @@
+{-# LANGUAGE CPP, NoImplicitPrelude, OverloadedStrings #-}
+-- Run each workload separately, e.g. cabal bench events --benchmark-options='hooks +RTS -s'
+module Main where
+
+import KMonad.Keyboard
+import KMonad.Model.Action (LayerOp(..))
+import KMonad.Model.Button (emitB)
+import KMonad.Model.EventSrc
+import qualified KMonad.Model.Hooks as H
+import qualified KMonad.Model.Keymap as K
+import KMonad.Prelude
+import KMonad.Util.LayerStack (mkLayerStack)
+import System.Environment (getArgs)
+#ifdef linux_HOST_OS
+import KMonad.Keyboard.IO.Linux.DeviceSource (decode64)
+import KMonad.Keyboard.IO.Linux.Types (fromLinuxKeyEvent)
+import qualified RIO.ByteString as B
+#endif
+
+main :: IO ()
+main = do
+  args <- getArgs
+  runRIO (mempty :: LogFunc) $ flip runContT pure $ do
+    let run name action = when (null args || name `elem` args) $
+          lift $ replicateM_ 500000 action
+    hooks <- H.mkHooks (EventSrc (pure ()) (const (pure (Just (mkPress KeyA)))))
+    run "hooks" (pullESrc (H.pull hooks))
+    km <- K.mkKeymap "base" $ mkLayerStack
+      [("base", [(KeyA, emitB KeyB)]), ("overlay", [(KeyB, emitB KeyA)])]
+    lift $ K.layerOp km (PushLayer "overlay")
+    run "lookup" $ forM_ [KeyA, KeyB, KeyC] $ \k -> K.lookupKey km k >>= evaluate
+#ifdef linux_HOST_OS
+    -- Read through a mutable reference to prevent sharing a single decode.
+    input <- newIORef (B.replicate 16 0 <> B.pack [1,0,30,0,1,0,0,0])
+    run "decode" $ do
+      bytes <- readIORef input
+      case decode64 bytes of
+        Right e -> evaluate (fromLinuxKeyEvent e)
+        Left err -> error err
+#endif
