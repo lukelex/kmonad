@@ -372,57 +372,36 @@ beforeAfterNext b a = onPress $ do
     pure NoCatch
 
 
--- | Create a tap-hold style button that makes its decision based on the next
--- detected release in the following manner:
--- 1. It is the release of this button: We are tapping
--- 2. It is of some other button that was pressed *before* this one, ignore.
--- 3. It is of some other button that was pressed *after* this one, we hold.
---
--- It does all of this while holding processing of other buttons, so time will
--- get rolled back like a TapHold button.
+data ReleaseDecision = TapSelf | HoldOther | WaitForRelease [Keycode]
+
+-- Only releases of keys pressed since this button went down can trigger a hold.
+releaseDecision :: KeyPred -> [Keycode] -> KeyEvent -> ReleaseDecision
+releaseDecision ownRelease keys e
+  | ownRelease e          = TapSelf
+  | isPress e             = WaitForRelease (code : keys)
+  | code `elem` keys      = HoldOther
+  | otherwise             = WaitForRelease keys
+  where code = e^.keycode
+
+handleRelease :: MonadK m => Button -> Button -> ([Keycode] -> m ())
+              -> [Keycode] -> KeyEvent -> m Catch
+handleRelease t h resume keys e = do
+  ownRelease <- matchMy Release
+  case releaseDecision ownRelease keys e of
+    TapSelf -> tap t *> hold False $> Catch
+    -- Activate the hold before unblocking and replaying the deciding release.
+    HoldOther -> press h *> hold False *> inject e $> Catch
+    WaitForRelease keys' -> resume keys' $> NoCatch
+
+-- | Tap on our own release, or hold if a newer key is released first.
 tapNextRelease :: Button -> Button -> Button
-tapNextRelease t h = onPress' t $ do
-  hold True
-  go []
+tapNextRelease t h = onPress' t $ hold True *> go []
   where
-    go :: MonadK m => [Keycode] ->  m ()
-    go ks = hookF InputHook $ \e -> do
-      p <- matchMy Release
-      let isRel = isRelease e
-      if
-        -- If the next event is my own release: we act as if we were tapped
-        | p e -> doTap
-        -- If the next event is the release of some button that was held after me
-        -- we act as if we were held
-        | isRel && (e^.keycode `elem` ks) -> doHold e
-        -- Else, if it is a press, store the keycode and wait again
-        | not isRel                       -> go ((e^.keycode):ks) $> NoCatch
-        -- Else, if it is a release of some button held before me, just ignore
-        | otherwise                       -> go ks $> NoCatch
+    go :: MonadK m => [Keycode] -> m ()
+    go keys = hookF InputHook (handleRelease t h go keys)
 
-    -- Behave like a tap is simple: tap the button `t` and release processing
-    doTap :: MonadK m => m Catch
-    doTap = tap t *> hold False $> Catch
-
-    -- Behave like a hold is not simple: first we release the processing hold,
-    -- then we catch the release of ButtonX that triggered this action, and then
-    -- we rethrow this release.
-    doHold :: MonadK m => KeyEvent -> m Catch
-    doHold e = press h *> hold False *> inject e $> Catch
-
-
-
--- | Create a tap-hold style button that makes its decision based on the next
--- detected release in the following manner:
--- 1. It is the release of this button: We are tapping
--- 2. It is of some other button that was pressed *before* this one, ignore.
--- 3. It is of some other button that was pressed *after* this one, we hold.
---
--- If we encounter the timeout before any other release, we switch to the
--- specified timeout button, or to the hold button if none is specified.
---
--- It does all of this while holding processing of other buttons, so time will
--- get rolled back like a TapHold button.
+-- | Like 'tapNextRelease', but press the timeout button (defaulting to the
+-- hold button) if the deadline arrives before a deciding release.
 tapHoldNextRelease :: Milliseconds -> Button -> Button -> Maybe Button -> Button
 tapHoldNextRelease ms t h mtb = onPress' t $ do
   hold True
@@ -430,28 +409,11 @@ tapHoldNextRelease ms t h mtb = onPress' t $ do
   where
 
     go :: MonadK m => Milliseconds -> [Keycode] ->  m ()
-    go ms' ks = tHookF InputHook ms' onTimeout $ \r -> do
-      p <- matchMy Release
-      let e = r^.event
-      let isRel = isRelease e
-      if
-        -- If the next event is my own release: act like tapped
-        | p e -> onRelSelf
-        -- If the next event is another release that was pressed after me
-        | isRel && (e^.keycode `elem` ks) -> onRelOther e
-        -- If the next event is a press, store and recurse
-        | not isRel -> go (ms' - r^.elapsed) (e^.keycode : ks) $> NoCatch
-        -- If the next event is a release of some button pressed before me, recurse
-        | otherwise -> go (ms' - r^.elapsed) ks $> NoCatch
+    go ms' ks = tHookF InputHook ms' onTimeout $ \r ->
+      handleRelease t h (go (ms' - r^.elapsed)) ks (r^.event)
 
     onTimeout :: MonadK m =>  m ()
     onTimeout = press (fromMaybe h mtb) *> hold False
-
-    onRelSelf :: MonadK m => m Catch
-    onRelSelf = tap t *> hold False $> Catch
-
-    onRelOther :: MonadK m => KeyEvent -> m Catch
-    onRelOther e = press h *> hold False *> inject e $> Catch
 
 -- | Create a button just like tap-release, but also trigger a hold on presses:
 -- 1. It is the release of this button: We are tapping
