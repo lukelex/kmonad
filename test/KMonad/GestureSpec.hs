@@ -1,11 +1,14 @@
 module KMonad.GestureSpec ( spec ) where
 
-import KMonad.Prelude
+import KMonad.Prelude hiding (try)
 import KMonad.Gesture
+import KMonad.Parsing
 
 import Test.Hspec hiding (around)
 import Test.QuickCheck (property)
+import qualified Test.QuickCheck as QC
 import qualified RIO.Set as S
+import qualified RIO.Text as T
 
 r :: Either a b -> b
 r = fromRight undefined
@@ -21,6 +24,16 @@ spec = do
   let xx   = r $ around "C" (sa <> tap "b")
 
   describe "gesture" $ do
+    it "preserves the original parser's toggles, unconsumed input and errors" $
+      QC.forAll (QC.listOf (QC.elements ["a","C","-","(",")","[","]","~"," ","\n"])) $ \chunks ->
+        let original = mconcat <$> some (lex (choice [groupP, try openTag, try wrapped, try closeTag, tap_]))
+            groupP = between (char '[') (char ']') original
+            wrapped = do
+              a <- tag_ <* char '-'
+              rest <- try wrapped <|> groupP <|> tap_
+              pure (pure (On a) <> rest <> pure (Off a))
+            parseWith p = runParser ((,) <$> p <*> getInput) "" (T.concat chunks)
+        in parseWith gest `shouldBe` parseWith original
     it "wraps only absent tags and lists unique tags in ascending order" $
       property $ \xs x -> do
         let g = foldMap tap (xs :: [Int])

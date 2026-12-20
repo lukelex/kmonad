@@ -1,21 +1,21 @@
 -- |
 
 module KMonad.Gesture
-
+  ( Toggle(..), Gesture(..), GestureError(..)
+  , tag, tags, tap, around, fromList
+  , Gest, GestureReadError(..), prsGesture
+  , reserved, tag_, around_, closeTag, openTag, tap_, subg, gest
+  )
 where
 
 import KMonad.Prelude hiding (try)
 import KMonad.Parsing
 
-import Control.Monad.Except
-import Control.Monad.State
 import Data.Char
 
-import RIO.Seq (Seq(..))
-
-import qualified RIO.List as L
 import qualified RIO.Seq  as Q
 import qualified RIO.Set  as S
+import qualified RIO.Text as T
 
 
 --------------------------------------------------------------------------------
@@ -58,25 +58,28 @@ tap a = Gesture . Q.fromList $ [On a, Off a]
 
 -- | Wrap a gesture in a toggle iff the id does not already occur
 around :: Ord a => a -> Gesture a -> Either (GestureError a) (Gesture a)
-around x g@(Gesture seq)
-  | anyOf tags (== x) g = Left $ OnWithoutOff x
-  | otherwise = Right . Gesture $ (On x <| seq) |> Off x
+around x (Gesture toggles)
+  | any ((== x) . view tag) toggles = Left $ OnWithoutOff x
+  | otherwise = Right . Gesture $ (On x <| toggles) |> Off x
 
 -- | Create a gesture from a list of toggles
 fromList :: Ord a => [Toggle a] -> Either (GestureError a) (Gesture a)
-fromList as = case (`runState` S.empty) . runExceptT . foldM f Q.empty $ as of
-  (Left e, _) -> Left e
-  (Right g, s) -> case S.lookupMin s of
-    Just toggle -> Left $ OnWithoutOff toggle
-    Nothing     -> Right $ Gesture g
+fromList as = validate as $> Gesture (Q.fromList as)
+
+-- Validate in input order without rebuilding an already parsed sequence.
+validate :: (Foldable f, Ord a) => f (Toggle a) -> Either (GestureError a) ()
+validate toggles = do
+  remaining <- foldM step S.empty toggles
+  case S.lookupMin remaining of
+    Just x  -> Left (OnWithoutOff x)
+    Nothing -> Right ()
   where
-    f s x = do
-      pressed <- get
-      case x of
-        On c  | c `S.member` pressed -> throwError $ OnWithoutOff c
-        On c -> put (S.insert c pressed) >> pure (s |> On c)
-        Off c | not (c `S.member` pressed) -> throwError $ OffWithoutOn c
-        Off c -> put (S.delete c pressed) >> pure (s |> Off c)
+    step pressed (On c)
+      | S.member c pressed = Left (OnWithoutOff c)
+      | otherwise = Right (S.insert c pressed)
+    step pressed (Off c)
+      | S.member c pressed = Right (S.delete c pressed)
+      | otherwise = Left (OffWithoutOn c)
 
 --------------------------------------------------------------------------------
 
@@ -97,9 +100,7 @@ instance Exception GestureReadError
 prsGesture :: Text -> Either GestureReadError (Gesture Text)
 prsGesture t = case runParser gest "" t of
   Left e -> Left . GestureParseError . ParseError $ e
-  Right gs -> case fromList (toList gs) of
-    Left e -> Left . GestureValidateError $ e
-    Right g -> pure g
+  Right gs -> first GestureValidateError (validate gs) $> Gesture gs
 
 -- | Characters that may not occur in tag-names
 reserved :: [Char]
@@ -112,8 +113,10 @@ tag_ = takeWhile1P (Just "tag-character") f
 
 -- | Parse a "S-" sequence as 1 tag around another
 around_ :: Parser Gest
-around_ = do
-  a <- tag_
+around_ = tag_ >>= wrapTag
+
+wrapTag :: Text -> Parser Gest
+wrapTag a = do
   _ <- char '-'
   b <- try around_ <|> subg <|> tap_
   pure $ (On a <| b) |> Off a
@@ -134,9 +137,7 @@ openTag = do
 
 -- | Parse only a tag as a tap of that element
 tap_ :: Parser Gest
-tap_ = do
-  a <- tag_
-  pure . Q.fromList $ [On a, Off a]
+tap_ = _gesture . tap <$> tag_
 
 -- | Parse a [] delimited series as a nested gesture
 subg :: Parser Gest
@@ -149,6 +150,16 @@ subg = do
 -- | Parse a full gesture
 gest :: Parser Gest
 gest = do
-  let one = lex . choice $ [subg, try openTag, try around_, try closeTag, tap_]
+  let one = lex (named <|> subg <|> try closeTag)
+      -- Read the shared tag once. Backtrack only the suffix: if it is
+      -- incomplete the original grammar still accepts the bare tap.
+      named = do
+        a <- tag_
+        input <- getInput
+        let tapped = pure (_gesture (tap a))
+        case T.uncons input of
+          Just ('-', _) -> hidden (string "-(" $> Q.singleton (On a)) <|>
+            hidden (try (wrapTag a)) <|> tapped
+          _ -> tapped
   es <- some one
   pure $ mconcat es
