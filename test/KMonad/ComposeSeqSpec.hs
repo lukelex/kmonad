@@ -9,6 +9,8 @@ import KMonad.Prelude
 import KMonad.Util
 
 import Test.Hspec
+import qualified Test.QuickCheck as QC
+import qualified Text.Megaparsec.Char.Lexer as Lexer
 
 import RIO.List (repeat)
 import qualified RIO.Text as T
@@ -17,6 +19,13 @@ spec :: Spec
 spec = describe "compose-sequences" $ do
   validSeqs
   noDuplicates
+  it "consumes the same whitespace and comments as the original lexer" $
+    QC.forAll (QC.listOf (QC.elements [" ", "\t", "\n", "\x2003", ";;", ";", "#", "#|", "|#", "x"])) $ \chunks ->
+      let input = T.concat chunks
+          remaining :: Parser () -> Either ParseError Text
+          remaining parser = first ParseError $ runParser (parser *> getInput) "" input
+          original = Lexer.space space1 (Lexer.skipLineComment ";;") (Lexer.skipBlockComment "#|" "|#")
+      in remaining sc `shouldBe` remaining original
   it "keeps repeated compose characters separate from adjacent keys" $
     parseTokens "(deflayer base © a ©)" `shouldBe`
       Right [KDefLayer (DefLayer "base" (map LButton [copyright, KEmit KeyA, copyright]))]
