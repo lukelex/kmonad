@@ -40,11 +40,12 @@ import qualified RIO.HashSet as S
 
 -- | The 'Keymap' environment containing the current keymap
 --
--- NOTE: Since the 'Keymap' will never have to deal with anything
--- asynchronously we can simply use 'IORef's here.
+-- The stack shares the configured buttons with AppCfg. Only bindings that
+-- have been looked up need mutable switch state, keyed by layer and keycode.
 data Keymap = Keymap
-  { _stack :: IORef (LMap BEnv)
-  , _baseL :: IORef LayerTag
+  { _stack    :: IORef (LMap Button)
+  , _baseL    :: IORef LayerTag
+  , _bindings :: IORef (M.HashMap (LayerTag, Keycode) BEnv)
   }
 makeClassy ''Keymap
 
@@ -55,8 +56,9 @@ mkKeymap' :: MonadUnliftIO m
   -> LMap Button -- ^ The keymap of 'Button's
   -> m Keymap
 mkKeymap' n m = do
-  envs <- m & Ls.items . itraversed %%@~ \(_, c) b -> initBEnv b c
-  Keymap <$> newIORef envs <*> newIORef n
+  -- Build the immutable lookup table before the first key arrives.
+  initial <- evaluate m
+  Keymap <$> newIORef initial <*> newIORef n <*> newIORef M.empty
 
 -- | Create a 'Keymap' but do so in the context of a 'ContT' monad to ease nesting.
 mkKeymap :: MonadUnliftIO m => LayerTag -> LMap Button -> ContT r m Keymap
@@ -117,13 +119,22 @@ lookupKey :: MonadIO m
   => Keymap   -- ^ The 'Keymap' to lookup in
   -> Keycode        -- ^ The 'Keycode' to lookup
   -> m (Maybe BEnv) -- ^ The resulting action
-lookupKey h c = do
+lookupKey h c = liftIO $ do
   m <- readIORef $ h^.stack
   f <- readIORef $ h^.baseL
 
-  let lookupIn n = M.lookup (n, c) (m^.Ls.items)
-      go [] = lookupIn f
-      go (n:ns) = case lookupIn n of
-        Nothing -> go ns
-        found   -> found
-  pure $ go (m^.Ls.stack)
+  cached <- readIORef (h^.bindings)
+  let go [] = lookupIn f (pure Nothing)
+      go (n:ns) = lookupIn n (go ns)
+      lookupIn n fallback = case M.lookup k cached of
+        Just b -> pure (Just b)
+        Nothing -> case M.lookup k (m^.Ls.items) of
+          Nothing -> fallback
+          Just button -> do
+            b <- initBEnv button c
+            -- Concurrent first lookups must return the same switch state.
+            atomicModifyIORef' (h^.bindings) $ \bs -> case M.lookup k bs of
+              Just existing -> (bs, Just existing)
+              Nothing -> (M.insert k b bs, Just b)
+        where k = (n, c)
+  go (m^.Ls.stack)
