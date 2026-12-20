@@ -69,7 +69,7 @@ mkMultiMap = foldMap
 -- | Create a new multimap from a foldable of (k, v) pairs
 fromSingletons :: (Foldable t, CanMM k v)
   => t (k, v) -> MultiMap k v
-fromSingletons = mkMultiMap . map (over _2 (:[])) . toList
+fromSingletons = foldMap $ \(k, v) -> MultiMap (M.singleton k (S.singleton v))
 
 
 
@@ -82,4 +82,4 @@ itemed = folding $ \m -> m ^@.. unMM . ifolded <. folded
 
 -- | Reverse a MultiMap. Note: this is not necessarily a lossless conversion.
 reverse :: (CanMM k v, CanMM v k) => MultiMap k v -> MultiMap v k
-reverse m = mkMultiMap $ m ^.. itemed . swapped . to (over _2 (:[]))
+reverse m = fromSingletons $ m ^.. itemed . swapped

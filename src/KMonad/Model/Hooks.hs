@@ -138,17 +138,23 @@ scheduleTimeout queue tag micros
   | otherwise = void $ async (threadDelay micros >> notify)
   where notify = atomically $ putTMVar queue tag
 
+-- | Claim the hook atomically so only one consumer can run it.
+takeHook :: TVar Store -> Unique -> STM (Maybe Entry)
+takeHook store tag = do
+  entries <- readTVar store
+  case M.lookup tag entries of
+    Nothing -> pure Nothing
+    Just entry -> do
+      writeTVar store $! M.delete tag entries
+      pure (Just entry)
+
 -- | Run timeout action of hook and remove it from the store
 runTimeout :: (HasLogFunc e)
   => Hooks
   -> Unique
   -> RIO e ()
 runTimeout hs tag = do
-  e <- atomically $ do
-    m <- readTVar $ hs^.hooks
-    let v = M.lookup tag m
-    when (isJust v) $ modifyTVar' (hs^.hooks) (M.delete tag)
-    pure v
+  e <- atomically $ takeHook (hs^.hooks) tag
   case e of
     Nothing ->
       logDebug $ "Hook timeout ignored (already triggered): " <> display (hashUnique tag)

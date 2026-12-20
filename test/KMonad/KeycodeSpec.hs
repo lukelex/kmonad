@@ -27,6 +27,11 @@ spec = do
       textDisplay (mkPress code) `shouldBe` "Press " <> keyLabel
       textDisplay (mkRelease code) `shouldBe` "Release " <> keyLabel
 
+  it "reverses shared aliases and removes duplicate pairs" $ do
+    let names = Q.fromSingletons [(KeyA, 'a'), (KeyB, 'a'), (KeyA, 'a'), (KeyA, 'b')]
+    sort (Q.reverse names ^.. Q.itemed)
+      `shouldBe` sort [('a', KeyA), ('a', KeyB), ('b', KeyA)]
+
   it "No duplicate keycode names" $
     duplicatesWith snd (keyNames ^.. Q.itemed) `shouldBe` []
 

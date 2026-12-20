@@ -51,8 +51,7 @@ import KMonad.Keyboard.IO.Mac.KextSink
 
 import Control.Monad.Except
 
-import RIO.List (headMaybe, intersperse, uncons, sort, group, find)
-import RIO.Partial (fromJust)
+import RIO.List (intersperse, uncons, sort, group, find)
 import qualified KMonad.Util.LayerStack  as L
 import qualified RIO.NonEmpty     as NE
 import qualified RIO.HashMap      as M
@@ -185,11 +184,11 @@ joinConfig' = do
   es <- view kes
 
   -- Extract the IO settings
-  i  <- getI
-  o  <- getO
-  ft <- getFT
-  al <- getAllow
-  ksd <- getKeySeqDelay
+  i  <- requiredSetting "input" _SIToken >>= pickInput
+  o  <- requiredSetting "output" _SOToken >>= pickOutput
+  ft <- fromMaybe False <$> optionalSetting "fallthrough" _SFallThrough
+  al <- fromMaybe False <$> optionalSetting "allow-cmd" _SAllowCmd
+  ksd <- delaySetting "key-seq-delay" _SKeySeqDelay (Just 1)
 
   -- Extract the other blocks and join them into a keymap
   let als = extract _KDefAlias es
@@ -209,9 +208,6 @@ joinConfig' = do
 
 --------------------------------------------------------------------------------
 -- $settings
---
--- TODO: This needs to be seriously refactored: all this code duplication is a
--- sign that something is amiss.
 
 -- | Return a JCfg with all settings from defcfg applied to the env's JCfg
 getOverride :: J JCfg
@@ -231,61 +227,27 @@ getOverride = do
 runLF :: HasLogFunc lf => RIO lf a -> lf -> IO a
 runLF = flip runRIO
 
--- | Extract the KeySource-loader from the 'KExpr's
-getI :: J (LogFunc -> IO (Acquire KeySource))
-getI = do
+optionalSetting :: Text -> Prism' DefSetting a -> J (Maybe a)
+optionalSetting name setting = do
   cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SIToken $ cfg of
-    Right i          -> pickInput i
-    Left  None       -> throwError $ MissingSetting "input"
-    Left  Duplicate  -> throwError $ DuplicateSetting "input"
-
--- | Extract the KeySource-loader from a 'KExpr's
-getO :: J (LogFunc -> IO (Acquire KeySink))
-getO = do
-  cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SOToken $ cfg of
-    Right o         -> pickOutput o
-    Left  None      -> throwError $ MissingSetting "output"
-    Left  Duplicate -> throwError $ DuplicateSetting "output"
-
--- | Extract the fallthrough setting
-getFT :: J Bool
-getFT = do
-  cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SFallThrough $ cfg of
-    Right b        -> pure b
-    Left None      -> pure False
-    Left Duplicate -> throwError $ DuplicateSetting "fallthrough"
-
--- | Extract the allow-cmd setting
-getAllow :: J Bool
-getAllow = do
-  cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SAllowCmd $ cfg of
-    Right b        -> pure b
-    Left None      -> pure False
-    Left Duplicate -> throwError $ DuplicateSetting "allow-cmd"
-
--- | Extract the cmp-seq-delay setting
-getCmpSeqDelay :: J (Maybe Int)
-getCmpSeqDelay = do
-  cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SCmpSeqDelay $ cfg of
-    Right 0        -> pure Nothing
-    Right b        -> pure (Just b)
+  case onlyOne (extract setting cfg) of
+    Right value    -> pure (Just value)
     Left None      -> pure Nothing
-    Left Duplicate -> throwError $ DuplicateSetting "cmp-seq-delay"
+    Left Duplicate -> throwError $ DuplicateSetting name
 
--- | Extract the key-seq-delay setting
-getKeySeqDelay :: J (Maybe Int)
-getKeySeqDelay = do
-  cfg <- oneBlock "defcfg" _KDefCfg
-  case onlyOne . extract _SKeySeqDelay $ cfg of
-    Right 0        -> pure Nothing
-    Right b        -> pure (Just b)
-    Left None      -> pure (Just 1)
-    Left Duplicate -> throwError $ DuplicateSetting "key-seq-delay"
+requiredSetting :: Text -> Prism' DefSetting a -> J a
+requiredSetting name setting = optionalSetting name setting >>=
+  maybe (throwError $ MissingSetting name) pure
+
+-- An explicit zero disables the delay even when the default is nonzero.
+delaySetting :: Text -> Prism' DefSetting Int -> Maybe Int -> J (Maybe Int)
+delaySetting name setting fallback = optionalSetting name setting >>= \case
+  Nothing -> pure fallback
+  Just 0  -> pure Nothing
+  value   -> pure value
+
+getCmpSeqDelay :: J (Maybe Int)
+getCmpSeqDelay = delaySetting "cmp-seq-delay" _SCmpSeqDelay Nothing
 
 #ifdef linux_HOST_OS
 
@@ -479,7 +441,7 @@ joinSources als = foldM joiner mempty
 joinKeymap :: [DefSrc] -> [DefAlias] -> [DefLayer] -> J (LMap Button, LayerTag)
 joinKeymap []   _   _   = throwError $ MissingBlock "defsrc"
 joinKeymap _    _   []  = throwError $ MissingBlock "deflayer"
-joinKeymap srcs als lys = do
+joinKeymap srcs als lys@(firstLayer:_) = do
   let addName acc x
         | S.member x acc = throwError $ DuplicateLayer x
         | otherwise = pure $ S.insert x acc
@@ -488,7 +450,7 @@ joinKeymap srcs als lys = do
   srcs' <- joinSources als' srcs               -- Join all sources into 1 hashmap
   lys'  <- mapM (joinLayer als' nms srcs') lys -- Join all layers
   -- Return the layerstack and the name of the first layer
-  pure (L.mkLayerStack lys', _layerName . fromJust . headMaybe $ lys)
+  pure (L.mkLayerStack lys', _layerName firstLayer)
 
 -- | Check and join 1 deflayer.
 joinLayer ::

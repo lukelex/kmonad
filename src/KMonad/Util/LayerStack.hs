@@ -52,8 +52,6 @@ where
 
 import KMonad.Prelude
 
-import RIO.List (delete)
-
 import qualified RIO.HashMap as M
 import qualified RIO.HashSet as S
 
@@ -148,7 +146,7 @@ popLayer :: (CanKey l, CanKey k)
   => l
   -> LayerStack l k a
   -> Either (LayerStackError l) (LayerStack l k a)
-popLayer n keymap = if
-  | n `elem` keymap^.stack -> Right $ keymap & stack %~ delete n
-  | S.member n (_maps keymap) -> Left $ LayerNotOnStack n
-  | otherwise              -> Left  $ LayerDoesNotExist n
+popLayer n keymap = case break (n ==) (_stack keymap) of
+  (before, _:after) -> Right $ keymap & stack .~ (before <> after)
+  _ | S.member n (_maps keymap) -> Left $ LayerNotOnStack n
+    | otherwise                 -> Left $ LayerDoesNotExist n

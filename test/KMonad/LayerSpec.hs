@@ -24,6 +24,11 @@ spec = do
   it "moves an existing layer to the front without duplicating it" $
     fmap (view stack) (pushLayer "a" m >>= pushLayer "b" >>= pushLayer "a")
       `shouldSatisfy` either (const False) (== ["a","b"])
+  it "removes a middle layer without reordering its neighbors" $ do
+    let active = mkLayerStack [("a" :: Text, [(KeyA, 1 :: Int)]), ("b", []), ("c", [])]
+               & stack .~ ["a", "b", "c"]
+    fmap (view stack) (popLayer "b" active)
+      `shouldSatisfy` either (const False) (== ["a", "c"])
   it "distinguishes inactive and unknown layers" $ do
     popLayer "a" m `shouldSatisfy` \case Left (LayerNotOnStack "a") -> True; _ -> False
     popLayer "c" m `shouldSatisfy` \case Left (LayerDoesNotExist "c") -> True; _ -> False
