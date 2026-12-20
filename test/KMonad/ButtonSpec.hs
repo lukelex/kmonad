@@ -70,6 +70,11 @@ spec = do
       tapped k = [Output (mkPress k), Output (mkRelease k)]
       finish = key 0 (mkRelease KeyA)
       duplicate = [SCmpSeqDelay 1, SCmpSeqDelay 2]
+  it "renews an await on unrelated keys and runs the matching action once" $ do
+    let button = B.onPress $ awaitMy Release (emit (mkRelease KeyB) $> Catch)
+        unrelated = concat $ replicate 100 [mkPress KeyB, mkRelease KeyB, mkPress KeyA]
+    scenario button ((,) <$> mapM (key 1) unrelated <*> finish)
+      `shouldBe` ((replicate 300 NoCatch, Catch), [Output (mkRelease KeyB)], 0)
   it "emits the correct pair for every keycode as a nested tap" $
     forM_ [minBound .. maxBound] $ \c -> do
       let b = B.emitB c

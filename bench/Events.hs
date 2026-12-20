@@ -21,6 +21,7 @@ import KMonad.Model.Button (emitB, tapAction)
 import KMonad.Model.BEnv (initBEnv, runBEnv)
 import KMonad.Model.EventSrc
 import qualified KMonad.Model.Dispatch as D
+import qualified KMonad.Model.Sluice as S
 import qualified KMonad.Model.Hooks as H
 import qualified KMonad.Model.Keymap as K
 import KMonad.Prelude
@@ -149,6 +150,18 @@ main = do
         void $ evaluate (G.around 0 g)
     let ready = EventSrc (pure ()) (const (pure (Just (mkPress KeyA))))
     dispatch <- D.mkDispatch ready
+    sluice <- S.mkSluice (D.pull dispatch)
+    run "hold" $ do
+      S.block sluice
+      S.unblock sluice >>= D.rerun dispatch
+    run "buffer" $ do
+      S.block sluice
+      case S.pull sluice :: EventSrc (RIO LogFunc) of
+        EventSrc attempt complete -> do
+          result <- atomically attempt >>= complete
+          when (isJust result) $ throwString "blocked event escaped"
+      batch <- S.unblock sluice
+      unless (batch == [mkPress KeyA]) $ throwString "lost buffered event"
     let takeExpected expected = do
           actual <- pullESrc (D.pull dispatch)
           unless (actual == expected) $ throwString "incorrect dispatch order"
