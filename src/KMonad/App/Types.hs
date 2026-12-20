@@ -104,6 +104,7 @@ instance MonadK (RIO KEnv) where
 
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink
+  {-# INLINE emit #-}
   emit e = do
     logDebug $ "Scheduling emit: " <> display e
     view outVar >>= atomically . flip putTMVar e
