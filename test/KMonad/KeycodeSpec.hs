@@ -2,11 +2,13 @@ module KMonad.KeycodeSpec (spec) where
 
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types (DefButton(..), DefSrc(..), KExpr(..))
-import KMonad.Keyboard.Keycode
+import KMonad.Keyboard
 import KMonad.Util.MultiMap as Q
 import KMonad.Prelude
 import KMonad.Util
 import RIO.List (sort)
+import qualified RIO.Text as T
+import qualified RIO.Text.Partial as T (head)
 
 import qualified KMonad.Keyboard.IO.Mac.Types as Mac (kcMapRaw)
 import qualified KMonad.Keyboard.IO.Windows.Types as Win (winCodeKeyCodeMapping)
@@ -15,6 +17,15 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+
+  it "displays every key and switch using the preferred alias" $
+    forM_ [minBound .. maxBound] $ \code -> do
+      let compareNames a b = compare (T.length a) (T.length b) <> compare (T.head b) (T.head a)
+          name = minimumByOf (_Just . folded) compareNames (keyNames ^. at code)
+          keyLabel = "<" <> fromMaybe (tshow code) name <> ">"
+      textDisplay code `shouldBe` keyLabel
+      textDisplay (mkPress code) `shouldBe` "Press " <> keyLabel
+      textDisplay (mkRelease code) `shouldBe` "Release " <> keyLabel
 
   it "No duplicate keycode names" $
     duplicatesWith snd (keyNames ^.. Q.itemed) `shouldBe` []

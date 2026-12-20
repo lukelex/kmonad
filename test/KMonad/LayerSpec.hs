@@ -61,3 +61,13 @@ spec = do
     forM_ [Press, Release, Press, Release] $ \s -> do
       results <- replicateConcurrently 32 (runBEnv b s)
       length (catMaybes results) `shouldBe` 1
+
+  it "shares state across concurrent first lookups, but not across keymaps" $ do
+    let layers = mkLayerStack [("base", [(KeyA, emitB KeyB)])]
+        check = runContT (K.mkKeymap "base" layers) $ \km ->
+          replicateConcurrently 32 $ do
+            b <- K.lookupKey km KeyA
+            traverse (fmap isJust . flip runBEnv Press) b
+    replicateM_ 2 $ do
+      results <- check
+      results `shouldMatchList` (Just True : replicate 31 (Just False))
