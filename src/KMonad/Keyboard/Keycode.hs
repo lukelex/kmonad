@@ -25,7 +25,6 @@ where
 import KMonad.Prelude
 
 import qualified KMonad.Util.MultiMap     as Q
-import qualified RIO.HashSet       as S
 import qualified RIO.Text          as T
 import qualified RIO.Text.Partial  as T (head)
 import qualified RIO.Vector.Boxed  as V
@@ -849,34 +848,15 @@ formatKeycode c = "<" <> fromMaybe (tshow c) name <> ">"
       o  -> o
 
 --------------------------------------------------------------------------------
--- $sets
-
--- | The set of all existing 'Keycode'
-kcAll :: S.HashSet Keycode
-kcAll = S.fromList [minBound .. maxBound]
-
--- | The set of all 'Keycode' that are not of the MissingXX pattern
-kcNotMissing :: S.HashSet Keycode
-kcNotMissing = S.fromList $ kcAll ^.. folded . filtered (T.isPrefixOf "Key" . tshow)
-
---------------------------------------------------------------------------------
 -- $names
-
--- | Helper function to generate easy name maps
-nameKC :: Foldable t
-  => (Keycode -> Text)
-  -> t Keycode
-  -> Q.MultiMap Keycode Text
-nameKC f = Q.mkMultiMap . map go . toList
-  where go k = (k, [f k, T.toLower $ f k])
 
 -- | A collection of 'Keycode' to 'Text' mappings
 keyNames :: Q.MultiMap Keycode Text
-keyNames = mconcat
-  [ nameKC tshow               kcAll
-  , nameKC (T.drop 3 . tshow)  kcNotMissing
-  , aliases
-  ]
+keyNames = Q.mkMultiMap [(c, names (tshow c)) | c <- [minBound .. maxBound]] <> aliases
+  where
+    -- MissingXX placeholders have no abbreviated form.
+    names full = variants full <> maybe [] variants (T.stripPrefix "Key" full)
+    variants name = [name, T.toLower name]
 
 -- | A collection of useful aliases to refer to keycode names
 aliases :: Q.MultiMap Keycode Text

@@ -15,6 +15,8 @@ import qualified KMonad.Keyboard.IO.Mac.Types as Mac (kcMapRaw)
 import qualified KMonad.Keyboard.IO.Windows.Types as Win (winCodeKeyCodeMapping)
 
 import Test.Hspec
+import Test.QuickCheck (property)
+import qualified RIO.HashSet as S
 
 spec :: Spec
 spec = do
@@ -32,6 +34,15 @@ spec = do
     let names = Q.fromSingletons [(KeyA, 'a'), (KeyB, 'a'), (KeyA, 'a'), (KeyA, 'b')]
     sort (Q.reverse names ^.. Q.itemed)
       `shouldBe` sort [('a', KeyA), ('a', KeyB), ('b', KeyA)]
+
+  it "unions repeated groups, retaining empty keys and each distinct pair" $
+    property $ \groups -> do
+      let m = Q.mkMultiMap (groups :: [(Bool, [Int])])
+      forM_ [True, False] $ \k -> do
+        let xs = [vs | (key, vs) <- groups, key == k]
+        m ^. at k `shouldBe` if null xs then Nothing else Just (S.fromList (concat xs))
+      sort (m ^.. Q.itemed) `shouldBe`
+        sort (S.toList (S.fromList [(k,v) | (k,vs) <- groups, v <- vs]))
 
   it "No duplicate keycode names" $
     duplicatesWith snd (keyNames ^.. Q.itemed) `shouldBe` []

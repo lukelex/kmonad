@@ -16,6 +16,7 @@ import qualified KMonad.Model.Hooks as H
 import qualified KMonad.Model.Keymap as K
 import KMonad.Prelude
 import KMonad.Util.LayerStack (mkLayerStack)
+import qualified KMonad.Util.MultiMap as Q
 import System.Environment (getArgs)
 import qualified RIO.Text as T
 #ifdef linux_HOST_OS
@@ -37,6 +38,9 @@ main = do
       evaluate (tDiff (MkSystemTime 1700000000 987654321) end)
     key <- newIORef (mkPress KeyA)
     run "display" $ readIORef key >>= evaluate . T.length . textDisplay
+    -- Measure the one-time cost of constructing the name table.
+    when (null args || "names" `elem` args) $ lift $
+      void $ evaluate (length (keyNames ^.. Q.itemed))
     when (null args || "gesture" `elem` args) $ lift $ do
       input <- newIORef (T.unwords (replicate 16 "C-S-a b c"))
       replicateM_ 5000 $ do

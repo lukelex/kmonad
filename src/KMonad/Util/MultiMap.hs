@@ -60,11 +60,10 @@ instance CanMM k v => At (MultiMap k v) where
 -- | Create a new multimap from a foldable of (k, foldable v) pairs.
 mkMultiMap :: (Foldable t1, Foldable t2, CanMM k v)
   => t1 (k, t2 v) -> MultiMap k v
-mkMultiMap = foldMap
-  ( MultiMap
-  . uncurry M.singleton
-  . over _2 (S.fromList . toList)
-  )
+{-# INLINE mkMultiMap #-}
+mkMultiMap = MultiMap . foldl' add M.empty
+  where
+    add m (k, vs) = M.insertWith (flip (<>)) k (S.fromList (toList vs)) m
 
 -- | Create a new multimap from a foldable of (k, v) pairs
 fromSingletons :: (Foldable t, CanMM k v)
@@ -78,7 +77,7 @@ fromSingletons = foldMap $ \(k, v) -> MultiMap (M.singleton k (S.singleton v))
 
 -- | A fold over all the (k, v) pairs in a 'MultiMap'
 itemed :: (CanMM k v) => Fold (MultiMap k v) (k, v)
-itemed = folding $ \m -> m ^@.. unMM . ifolded <. folded
+itemed = (unMM . ifolded <. folded) . withIndex
 
 -- | Reverse a MultiMap. Note: this is not necessarily a lossless conversion.
 reverse :: (CanMM k v, CanMM v k) => MultiMap k v -> MultiMap v k
