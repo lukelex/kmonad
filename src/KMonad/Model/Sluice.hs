@@ -37,17 +37,20 @@ import KMonad.Model.EventSrc
 -- the STM complications.
 data Sluice = Sluice
   { eventSrc  :: EventSrc IO      -- ^ Where we get our 'KeyEvent's from
-  , _blocked  :: IORef Int        -- ^ How many locks have been applied to the sluice
-  , _blockBuf :: IORef [KeyEvent] -- ^ Internal buffer to store events while closed
+  , buffer    :: IORef SluiceState
   }
-makeLenses ''Sluice
+
+-- Events are stored newest first until the outermost block is released.
+data SluiceState = SluiceState !Int ![KeyEvent]
+
+unblockState :: SluiceState -> (SluiceState, [KeyEvent])
+unblockState (SluiceState 1 es) = (SluiceState 0 [], reverse es)
+unblockState (SluiceState n es) = (SluiceState (n - 1) es, [])
 
 -- | Create a new 'Sluice' environment
 mkSluice' :: MonadUnliftIO m => EventSrc m -> m Sluice
 mkSluice' s = withRunInIO $ \u -> do
-  bld <- newIORef 0
-  buf <- newIORef []
-  pure $ Sluice (unliftESrc u s) bld buf
+  Sluice (unliftESrc u s) <$> newIORef (SluiceState 0 [])
 
 -- | Create a new 'Sluice' environment, but do so in a ContT context
 mkSluice :: MonadUnliftIO m => EventSrc m -> ContT r m Sluice
@@ -63,36 +66,22 @@ mkSluice = lift . mkSluice'
 -- | Increase the block-count by 1
 block :: HasLogFunc e => Sluice -> RIO e ()
 block s = do
-  modifyIORef' (s^.blocked) (+1)
-  readIORef (s^.blocked) >>= \n ->
-    logDebug $ "Block level set to: " <> display n
+  SluiceState n es <- readIORef (buffer s)
+  writeIORef (buffer s) $! SluiceState (n + 1) es
+  logDebug $ "Block level set to: " <> display (n + 1)
 
--- | Set the Sluice to unblocked mode, return a list of all the stored events
--- that should be rerun, in the correct order (head was first-in, etc).
---
--- NOTE: After successfully unblocking the 'Sluice' will be empty, it is the
--- caller's responsibility to insert the returned events at an appropriate
--- location in the 'KMonad.App.App'.
---
--- We do this in KMonad by writing the events into the
--- 'KMonad.Model.Dispatch.Dispatch's rerun buffer. (this happens in the
--- "KMonad.App" module.)
+-- | Release one block. The caller replays the returned events via Dispatch.
 unblock :: HasLogFunc e => Sluice -> RIO e [KeyEvent]
 unblock s = do
-  modifyIORef' (s^.blocked) (\n -> n - 1)
-  readIORef (s^.blocked) >>= \case
-    0 -> do
-      es <- readIORef (s^.blockBuf)
-      writeIORef (s^.blockBuf) []
-      let events = reverse es
-      logDebug $ "Unblocking input stream, " <>
-        if null es
-        then "no stored events"
-        else "rerunning:\n" <> (display . unlines . map textDisplay $ events)
-      pure events
-    n -> do
-      logDebug $ "Block level set to: " <> display n
-      pure []
+  (updated@(SluiceState n _), events) <- unblockState <$> readIORef (buffer s)
+  writeIORef (buffer s) updated
+  if n == 0
+    then logDebug $ "Unblocking input stream, " <>
+      if null events
+      then "no stored events"
+      else "rerunning:\n" <> (display . unlines . map textDisplay $ events)
+    else logDebug $ "Block level set to: " <> display n
+  pure events
 
 
 --------------------------------------------------------------------------------
@@ -112,11 +101,11 @@ pull s@Sluice{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   }
  where
   step e = do
-    readIORef (s^.blocked) >>= \case
-      0 -> pure $ Just e
-      _ -> do
-        modifyIORef' (s^.blockBuf) (e:)
-        readIORef (s^.blockBuf) >>= \es -> do
-          let xs = map ((" - " <>) . textDisplay) es
-          logDebug . display . unlines $ "Storing event, current store: ":xs
+    readIORef (buffer s) >>= \case
+      SluiceState 0 _ -> pure $ Just e
+      SluiceState n es -> do
+        let stored = e:es
+        writeIORef (buffer s) $! SluiceState n stored
+        let xs = map ((" - " <>) . textDisplay) stored
+        logDebug . display . unlines $ "Storing event, current store: ":xs
         pure Nothing
