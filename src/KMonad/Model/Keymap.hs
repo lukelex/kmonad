@@ -126,6 +126,7 @@ lookupKey :: MonadIO m
   => Keymap   -- ^ The 'Keymap' to lookup in
   -> Keycode        -- ^ The 'Keycode' to lookup
   -> m (Maybe BEnv) -- ^ The resulting action
+{-# INLINE lookupKey #-}
 lookupKey h c = liftIO $ do
   m <- readIORef $ h^.stack
   f <- readIORef $ h^.baseL

@@ -95,6 +95,7 @@ defEventParser = KeyEventParser 24 decode64
 
 -- | The KeyEventParser that works on my 64-bit Linux environment
 decode64 :: B.ByteString -> Either String LinuxKeyEvent
+{-# INLINE decode64 #-}
 decode64 bs
   | B.length bs == 24 = runGet event bs
   -- Preserve the exported decoder's errors and handling of trailing data.
