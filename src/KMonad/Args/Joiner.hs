@@ -318,12 +318,21 @@ joinAliases als = do
     Nothing -> pure ()
     Just ((t, _) :| _) -> throwError $ DuplicateAlias t
 
-  M.traverseWithKey =<< go $ M.fromList als'
+  let definitions = M.fromList als'
+  foldM resolve definitions (M.keys definitions)
  where
-  go mp t b@(KRef t')
-    | t == t' = throwError $ CyclicAlias t
-    | otherwise = withDerefAlias mp (go mp t) b
-  go _ _ b = pure b
+   -- Replace each resolved reference in the working map. Later chains can
+   -- stop at that binding without walking its original tail again.
+   resolve mp t = case M.lookup t mp of
+     Just ref@KRef{} -> do
+       terminal <- go mp t ref
+       pure $ M.insert t terminal mp
+     _ -> pure mp
+
+   go mp t b@(KRef t')
+     | t == t' = throwError $ CyclicAlias t
+     | otherwise = withDerefAlias mp (go mp t) b
+   go _ _ b = pure b
 
 withDerefAlias :: Aliases -> (DefButton -> J a) -> DefButton -> J a
 withDerefAlias als f (KRef t) = case M.lookup t als of
