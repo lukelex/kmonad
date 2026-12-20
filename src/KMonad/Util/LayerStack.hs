@@ -119,12 +119,11 @@ mkLayerStack nestMaps = let
 -- currently mapped to an item-key, or more usefully, with 'firstOf' to simply
 -- try a lookup like this: `stack^? atKey KeyA`
 atKey :: (CanKey l, CanKey k) => k -> Fold (LayerStack l k a) a
-atKey c = folding $ \m -> m ^.. stack . folded . to (getK m) . folded
-  where getK m n = maybe [] pure (M.lookup (n, c) (m^.items))
+atKey c = folding $ \m -> mapMaybe (\n -> M.lookup (n, c) (_items m)) (_stack m)
 
 -- | Try to look up a key in a specific layer, regardless of the stack
 inLayer :: (CanKey l, CanKey k) => l -> k -> Fold (LayerStack l k a) a
-inLayer l c = folding $ \m -> m ^? items . ix (l, c)
+inLayer l c = folding $ \m -> M.lookup (l, c) (_items m)
 
 -- | Add a layer to the front of the stack and return the new 'LayerStack'.
 --
@@ -135,7 +134,7 @@ pushLayer :: (CanKey l, CanKey k)
   => l
   -> LayerStack l k a
   -> Either (LayerStackError l) (LayerStack l k a)
-pushLayer n keymap = if n `elem` keymap^.maps
+pushLayer n keymap = if S.member n (_maps keymap)
   then Right $ keymap & stack %~ addFront n
   else Left  $ LayerDoesNotExist n
   where addFront a as = case break (a ==) as of
@@ -151,5 +150,5 @@ popLayer :: (CanKey l, CanKey k)
   -> Either (LayerStackError l) (LayerStack l k a)
 popLayer n keymap = if
   | n `elem` keymap^.stack -> Right $ keymap & stack %~ delete n
-  | n `elem` keymap^.maps  -> Left  $ LayerNotOnStack   n
+  | S.member n (_maps keymap) -> Left $ LayerNotOnStack n
   | otherwise              -> Left  $ LayerDoesNotExist n

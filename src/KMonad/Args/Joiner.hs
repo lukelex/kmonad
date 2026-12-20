@@ -56,6 +56,7 @@ import RIO.Partial (fromJust)
 import qualified KMonad.Util.LayerStack  as L
 import qualified RIO.NonEmpty     as NE
 import qualified RIO.HashMap      as M
+import qualified RIO.HashSet      as S
 import qualified RIO.Text         as T
 
 --------------------------------------------------------------------------------
@@ -218,7 +219,7 @@ getOverride = do
   -- FIXME: duplicates don't throw errors
   env <- ask
   cfg <- oneBlock "defcfg" _KDefCfg
-  let getB = joinButton [] M.empty
+  let getB = joinButton S.empty M.empty
   let go e v = case v of
         SCmpSeq b  -> getB b >>= maybe (throwError InvalidComposeKey)
                                        (\b' -> pure $ set cmpKey b' e)
@@ -343,7 +344,7 @@ pickOutput (KSendEventSink _)   = throwError $ InvalidOS "SendEventSink"
 -- $als
 
 type Aliases = M.HashMap Text DefButton
-type LNames  = [Text]
+type LNames  = S.HashSet Text
 
 -- | Build up a hashmap of text to button mappings
 --
@@ -390,6 +391,9 @@ joinButton ns als =
   let ret    = pure . Just
       go     = unnest . joinButton ns als
       jst    = fmap Just
+      inLayer t b
+        | S.member t ns = ret b
+        | otherwise = throwError $ MissingLayer t
       fi     = fromIntegral
       isps l = traverse go . maybe l ((`intersperse` l) . KPause . fi)
   in \case
@@ -401,24 +405,12 @@ joinButton ns als =
     KPressOnly c -> ret $ pressOnly c
     KReleaseOnly c -> ret $ releaseOnly c
     KCommand pr mbR -> ret $ cmdButton pr mbR
-    KLayerToggle t -> if t `elem` ns
-      then ret $ layerToggle t
-      else throwError $ MissingLayer t
-    KLayerSwitch t -> if t `elem` ns
-      then ret $ layerSwitch t
-      else throwError $ MissingLayer t
-    KLayerAdd t -> if t `elem` ns
-      then ret $ layerAdd t
-      else throwError $ MissingLayer t
-    KLayerRem t -> if t `elem` ns
-      then ret $ layerRem t
-      else throwError $ MissingLayer t
-    KLayerDelay s t -> if t `elem` ns
-      then ret $ layerDelay (fi s) t
-      else throwError $ MissingLayer t
-    KLayerNext t -> if t `elem` ns
-      then ret $ layerNext t
-      else throwError $ MissingLayer t
+    KLayerToggle t -> inLayer t $ layerToggle t
+    KLayerSwitch t -> inLayer t $ layerSwitch t
+    KLayerAdd t -> inLayer t $ layerAdd t
+    KLayerRem t -> inLayer t $ layerRem t
+    KLayerDelay s t -> inLayer t $ layerDelay (fi s) t
+    KLayerNext t -> inLayer t $ layerNext t
 
     -- Various compound buttons
     KComposeSeq bs     -> do csd <- getCmpSeqDelay
@@ -488,8 +480,10 @@ joinKeymap :: [DefSrc] -> [DefAlias] -> [DefLayer] -> J (LMap Button, LayerTag)
 joinKeymap []   _   _   = throwError $ MissingBlock "defsrc"
 joinKeymap _    _   []  = throwError $ MissingBlock "deflayer"
 joinKeymap srcs als lys = do
-  let f acc x = if x `elem` acc then throwError $ DuplicateLayer x else pure (x:acc)
-  nms   <- foldM f [] $ map _layerName lys     -- Extract all names
+  let addName acc x
+        | S.member x acc = throwError $ DuplicateLayer x
+        | otherwise = pure $ S.insert x acc
+  nms   <- foldM addName S.empty $ map _layerName lys
   als'  <- joinAliases als                     -- Join aliases into 1 hashmap
   srcs' <- joinSources als' srcs               -- Join all sources into 1 hashmap
   lys'  <- mapM (joinLayer als' nms srcs') lys -- Join all layers
@@ -499,7 +493,7 @@ joinKeymap srcs als lys = do
 -- | Check and join 1 deflayer.
 joinLayer ::
      Aliases                       -- ^ Mapping of names to buttons
-  -> LNames                        -- ^ List of valid layer names
+  -> LNames                        -- ^ Set of valid layer names
   -> Sources                       -- ^ Mapping of names to source layer
   -> DefLayer                      -- ^ The layer token to join
   -> J (Text, [(Keycode, Button)]) -- ^ The resulting tuple

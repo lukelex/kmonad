@@ -30,6 +30,8 @@ import KMonad.Keyboard
 import KMonad.Model.BEnv
 
 import qualified KMonad.Util.LayerStack as Ls
+import qualified RIO.HashMap as M
+import qualified RIO.HashSet as S
 
 --------------------------------------------------------------------------------
 -- $env
@@ -99,7 +101,7 @@ layerOp h o = let km = h^.stack in case o of
         debugReport h $ "Popped layer from stack: " <> display n
 
   (SetBaseLayer n) -> do
-    (readIORef km <&> (view Ls.maps >>> (n `elem`))) >>= \case
+    (readIORef km <&> (view Ls.maps >>> S.member n)) >>= \case
       True  -> writeIORef (h^.baseL) n
       False -> throwIO $ Ls.LayerDoesNotExist n
     debugReport h $ "Set base layer to: " <> display n
@@ -119,6 +121,9 @@ lookupKey h c = do
   m <- readIORef $ h^.stack
   f <- readIORef $ h^.baseL
 
-  pure $ case m ^? Ls.atKey c of
-    Nothing -> m ^? Ls.inLayer f c
-    benv    -> benv
+  let lookupIn n = M.lookup (n, c) (m^.Ls.items)
+      go [] = lookupIn f
+      go (n:ns) = case lookupIn n of
+        Nothing -> go ns
+        found   -> found
+  pure $ go (m^.Ls.stack)

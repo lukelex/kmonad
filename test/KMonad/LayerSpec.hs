@@ -40,12 +40,15 @@ spec = do
       b <- pressed
       K.layerOp km (PushLayer "other")
       c <- pressed
+      K.layerOp km (PushLayer "empty")
+      _ <- K.lookupKey km KeyA >>= traverse (flip runBEnv Release)
       K.layerOp km (PopLayer "other")
       d <- pressed
       K.layerOp km (SetBaseLayer "other")
       e <- pressed
-      pure [a,b,c,d,e]
-    states `shouldBe` map Just [True,False,True,False,False]
+      missing <- K.lookupKey km KeyB
+      pure ([a,b,c,d,e], isNothing missing)
+    states `shouldBe` (map Just [True,False,True,False,True], True)
 
   it "only runs actions on switch transitions, initially released" $ property $ \xs -> do
     b <- initBEnv (emitB KeyA) KeyA
