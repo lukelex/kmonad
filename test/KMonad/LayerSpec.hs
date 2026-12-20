@@ -1,0 +1,54 @@
+module KMonad.LayerSpec (spec) where
+
+import KMonad.Keyboard
+import KMonad.Model.Action
+import KMonad.Model.BEnv
+import KMonad.Model.Button (emitB)
+import qualified KMonad.Model.Keymap as K
+import KMonad.Prelude
+import KMonad.Util.LayerStack
+import Test.Hspec
+import Test.QuickCheck (property)
+
+spec :: Spec
+spec = do
+  it "looks through transparent layers in stack order" $ property $ \bindings -> do
+    let layers = zip [0 :: Int ..] (bindings :: [Maybe Int])
+        m = mkLayerStack [(n, maybe [] (\x -> [(KeyA, x)]) v) | (n,v) <- layers]
+        active = m & stack .~ map fst layers
+    active ^.. atKey KeyA `shouldBe` catMaybes bindings
+    active ^? atKey KeyA `shouldBe` listToMaybe (catMaybes bindings)
+    active ^? atKey KeyB `shouldBe` Nothing
+
+  let m = mkLayerStack [("a" :: Text, [(KeyA, 1 :: Int)]), ("b", [])]
+  it "moves an existing layer to the front without duplicating it" $
+    fmap (view stack) (pushLayer "a" m >>= pushLayer "b" >>= pushLayer "a")
+      `shouldSatisfy` either (const False) (== ["a","b"])
+  it "distinguishes inactive and unknown layers" $ do
+    popLayer "a" m `shouldSatisfy` \case Left (LayerNotOnStack "a") -> True; _ -> False
+    popLayer "c" m `shouldSatisfy` \case Left (LayerDoesNotExist "c") -> True; _ -> False
+    pushLayer "c" m `shouldSatisfy` \case Left (LayerDoesNotExist "c") -> True; _ -> False
+
+  it "retains independent press state across overlays and base changes" $ do
+    let layers = mkLayerStack [("base", [(KeyA, emitB KeyB)]),
+                               ("other", [(KeyA, emitB KeyC)]), ("empty", [])]
+    states <- runRIO (mempty :: LogFunc) $ runContT (K.mkKeymap "base" layers) $ \km -> do
+      let pressA = K.lookupKey km KeyA >>= traverse (flip runBEnv Press)
+          pressed = fmap isJust <$> pressA
+      a <- pressed
+      K.layerOp km (PushLayer "empty")
+      b <- pressed
+      K.layerOp km (PushLayer "other")
+      c <- pressed
+      K.layerOp km (PopLayer "other")
+      d <- pressed
+      K.layerOp km (SetBaseLayer "other")
+      e <- pressed
+      pure [a,b,c,d,e]
+    states `shouldBe` map Just [True,False,True,False,False]
+
+  it "only runs actions on switch transitions, initially released" $ property $ \xs -> do
+    b <- initBEnv (emitB KeyA) KeyA
+    let switches = map (\down -> if down then Press else Release) xs
+    actual <- mapM (runBEnv b) switches
+    map isJust actual `shouldBe` zipWith (/=) switches (Release:switches)

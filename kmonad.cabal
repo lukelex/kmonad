@@ -192,13 +192,18 @@ test-suite spec
       base >= 4.12 && < 5
     , kmonad
     , hspec
+    , QuickCheck
     , rio
+  if os(linux)
+    build-depends: cereal
   other-modules:
       KMonad.ArgsSpec
       KMonad.ButtonDocSpec
       KMonad.GestureSpec
       KMonad.ComposeSeqSpec
       KMonad.KeycodeSpec
+      KMonad.LayerSpec
+      KMonad.LinuxEventSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*
