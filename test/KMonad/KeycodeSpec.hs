@@ -1,6 +1,7 @@
 module KMonad.KeycodeSpec (spec) where
 
-import KMonad.Args.Parser (parseTokens)
+import KMonad.Args.Parser (buttonP, buttonP', parseTokens)
+import KMonad.Parsing (runParser, eof)
 import KMonad.Args.Types (DefButton(..), DefSrc(..), KExpr(..))
 import KMonad.Keyboard
 import KMonad.Util.MultiMap as Q
@@ -39,6 +40,18 @@ spec = do
     forM_ (keyNames ^.. Q.itemed) $ \(code, name) ->
       parseTokens ("(defsrc (press-only " <> name <> "))")
         `shouldBe` Right [KDefSrc (DefSrc Nothing [KPressOnly code])]
+
+  it "matches the full bare-button grammar for key names and malformed suffixes" $ do
+    let names = map snd (keyNames ^.. Q.itemed) <> ["quot","pipe","cln","tild","udrs","lprn","rprn"]
+    forM_ names $ \name -> do
+      let parse p suffix = runParser (p <* eof) "" (name <> suffix)
+      -- Some names (e.g. pause) require arguments as top-level keywords.
+      forM_ (parse (buttonP' True) "") $ \expected ->
+        parse buttonP "" `shouldBe` Right expected
+      forM_ ["unknown", " #|unfinished"] $ \suffix ->
+        parse buttonP suffix `shouldSatisfy` isLeft
+  it "distinguishes a bare pause key from a pause command" $
+    runParser (buttonP <* eof) "" "pause" `shouldBe` Right (KEmit KeyPause)
 
   describe "MacOS keycodes" $ checkOsMapping Mac.kcMapRaw
   describe "Windows keycodes" $ checkOsMapping Win.winCodeKeyCodeMapping

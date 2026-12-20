@@ -143,15 +143,17 @@ mkTokenP' toplevel tkns = paren' . choice $ uncurry sexpr <$> tkns
 --
 -- Parsers for elements that are not stand-alone KExpr's
 
+keycodeNames :: M.HashMap Text Keycode
+keycodeNames = M.fromList [(name, code) | (code, name) <- keyNames ^.. Q.itemed]
+
 -- | Parse a keycode
 keycodeP :: Parser Keycode
 keycodeP = lookupKey <?> "keycode"
   where
-    names = M.fromList [(name, code) | (code, name) <- keyNames ^.. Q.itemed]
     -- Leave unknown tokens untouched so compose sequences can still match.
     lookupKey = do
       name <- T.takeWhile (not . isDelimiter) <$> getInput
-      case M.lookup name names of
+      case M.lookup name keycodeNames of
         Nothing -> empty
         Just code -> keyword' name code
 
@@ -277,14 +279,25 @@ buttonP :: Parser DefButton
 buttonP = buttonP' False
 
 buttonP' :: Bool -> Parser DefButton
-buttonP' toplevel = composeFirst id (mkTokenP' toplevel keywordButtons <|> choice noKeywordButtons) <?> "button"
+buttonP' True = (mkTokenP' True keywordButtons <|> choice noKeywordButtons) <?> "button"
+buttonP' False = simpleFirst id ordinaryButton <?> "button"
 
--- Only compose characters start with non-ASCII input. Keep the full
--- alternatives on failure so malformed tokens retain their diagnostics.
-composeFirst :: (DefButton -> a) -> Parser a -> Parser a
-composeFirst wrap ordinary = getInput >>= \input -> case T.uncons input of
-  Just (c, _) | not (isAscii c) -> (wrap . KComposeSeq <$> composeSeqP) <|> ordinary
+ordinaryButton :: Parser DefButton
+ordinaryButton = mkTokenP keywordButtons <|> choice noKeywordButtons
+
+-- Lowercase and numeric tokens have no modifier, alias or macro prefixes.
+-- Preserve the priority of named buttons over keycodes and fall back to
+-- the full grammar for unknown tokens and their diagnostics.
+simpleFirst :: (DefButton -> a) -> Parser a -> Parser a
+simpleFirst wrap ordinary = getInput >>= \input -> case T.uncons input of
+  Just (c, _)
+    | not (isAscii c) -> (wrap . KComposeSeq <$> composeSeqP) <|> ordinary
+    | isAsciiLower c || isDigit c
+    , let name = T.takeWhile (not . isDelimiter) input
+    , Just b <- M.lookup name simpleNames -> (try word $> wrap b) <|> ordinary
   _ -> ordinary
+  where
+    simpleNames = M.union (M.fromList buttonNames) (KEmit <$> keycodeNames)
 
 -- | Parsers for buttons that have a keyword at the start; the format is
 -- @(keyword, how to parse the token)@
@@ -427,9 +440,9 @@ deflayerP :: Parser DefLayer
 deflayerP = DefLayer <$> word <*> many layerSettingP
 
 layerSettingP :: Parser DefLayerSetting
-layerSettingP = composeFirst LButton $
+layerSettingP = simpleFirst LButton $
   choice
     [ LSrcName   <$> optargP "source" word
     , LImplArnd  <$> optargP "implicit-around" implArndP
-    , LButton    <$> buttonP
+    , LButton    <$> (ordinaryButton <?> "button")
     ]
