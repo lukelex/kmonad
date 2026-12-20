@@ -17,7 +17,13 @@ spec :: Spec
 spec = describe "compose-sequences" $ do
   validSeqs
   noDuplicates
+  it "keeps repeated compose characters separate from adjacent keys" $
+    parseTokens "(deflayer base © a ©)" `shouldBe`
+      Right [KDefLayer (DefLayer "base" (map LButton [copyright, KEmit KeyA, copyright]))]
+  it "rejects a compose character attached to another token" $
+    parseTokens "(deflayer base ©a)" `shouldSatisfy` isLeft
  where
+  copyright = KComposeSeq [KEmit KeyO, KEmit KeyC]
   noDuplicates = describe "No duplicate compose sequence definitions" $ do
     noDuplicates' _1 "Compose sequences"
     noDuplicates' _2 "Characters"

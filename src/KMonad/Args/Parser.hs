@@ -49,7 +49,6 @@ import KMonad.Keyboard.ComposeSeq
 
 
 import Data.Char
-import RIO.List (find)
 
 
 import qualified KMonad.Util.MultiMap as Q
@@ -244,20 +243,25 @@ rmTapMacroP =
     >> KTapMacro <$> some buttonP <*> optarg'P "delay" numP
     <* symbol ")"
 
+-- Keep the parse lazy inside the pair: buttonP itself uses this table.
+-- Only parse sequences actually used by the configuration, once each.
+composeButtons :: M.HashMap Char (Text, Maybe [DefButton])
+composeButtons = M.fromList [(c, (s, parse s)) | (s, c, _) <- ssComposed]
+ where
+  parse = either (const Nothing) Just . runParser (some buttonP <* eof) ""
+
 -- | Compose-key sequence
 composeSeqP :: Parser [DefButton]
 composeSeqP = do
-  -- Lookup 1 character in the compose-seq list
-  s <- terminated $ do
+  (s, buttons) <- terminated $ do
     c <- anySingle <?> "special character"
-    case find (\(_, c', _) -> c' == c) ssComposed of
-      Nothing -> fail "Unrecognized compose-char"
-      Just b  -> pure $ b^._1
-
-  -- If matching, parse a button-sequence from the stored text
-  case runParser (some buttonP <* eof) "" s of
-    Left  _ -> fail $ "Internal error: Could not parse compose sequence `" <> unpack s <> "`"
-    Right b -> pure b
+    -- All compose characters are non-ASCII. Avoid loading the table when
+    -- probing a closing delimiter at the end of an ordinary layer.
+    if | not (isAscii c), Just entry <- M.lookup c composeButtons -> pure entry
+       | otherwise -> fail "Unrecognized compose-char"
+  case buttons of
+    Nothing -> fail $ "Internal error: Could not parse compose sequence `" <> unpack s <> "`"
+    Just b -> pure b
 
 -- | Parse a dead-key sequence as a `+` followed by some symbol
 deadkeySeqP :: Parser [DefButton]
