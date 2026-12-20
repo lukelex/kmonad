@@ -35,7 +35,7 @@ where
 
 import KMonad.Prelude
 
-import Data.Time.Clock
+import Data.Time.Clock (diffUTCTime)
 import Data.Time.Clock.System
 
 import qualified RIO.NonEmpty as NE
@@ -53,15 +53,20 @@ tDiff :: ()
   => SystemTime   -- ^ The earlier timepoint
   -> SystemTime   -- ^ The later timepoint
   -> Milliseconds -- ^ The time in milliseconds between the two
-tDiff a b = let
-  a' = systemToUTCTime a
-  b' = systemToUTCTime b
-  d  = diffUTCTime b' a'
-  in round $ d * 1000
--- tDiff (MkSystemTime s_a ns_a) (MkSystemTime s_b ns_b) = let
-  -- s  = fromIntegral $ (s_b  - s_a) * 1000
-  -- ns = fromIntegral $ (ns_b - ns_a) `div` 1000000
-  -- in s + ns
+tDiff a@(MkSystemTime s1 n1) b@(MkSystemTime s2 n2)
+  -- Preserve the time library's treatment of leap seconds at day boundaries.
+  | n1 >= 1000000000 || n2 >= 1000000000 =
+      round (diffUTCTime (systemToUTCTime b) (systemToUTCTime a) * 1000)
+  | otherwise = Milliseconds (secondsMs + fromIntegral rounded)
+  where
+    secondsMs = (fromIntegral s2 - fromIntegral s1) * 1000
+    -- Widen before subtracting unsigned nanoseconds. Whole seconds add
+    -- an even number of milliseconds, so ties can be rounded separately.
+    nanos = fromIntegral n2 - fromIntegral n1 :: Int64
+    (ms, remainder) = nanos `divMod` 1000000
+    rounded
+      | remainder > 500000 || (remainder == 500000 && odd ms) = ms + 1
+      | otherwise = ms
 
 --------------------------------------------------------------------------------
 -- $util

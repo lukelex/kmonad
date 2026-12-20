@@ -9,10 +9,12 @@ import Test.QuickCheck (property)
 
 spec :: Spec
 spec = describe "elapsed milliseconds" $ do
-  let check a b = tDiff a b `shouldBe`
-        round (diffUTCTime (systemToUTCTime b) (systemToUTCTime a) * 1000)
+  let check a b = (a,b,tDiff a b) `shouldBe`
+        (a,b,round (diffUTCTime (systemToUTCTime b) (systemToUTCTime a) * 1000))
   it "agrees with UTC subtraction for arbitrary seconds and nanoseconds" $
-    property $ \s n t m -> check (MkSystemTime s n) (MkSystemTime t m)
+    property $ \s n t m -> do
+      check (MkSystemTime s n) (MkSystemTime t m)
+      check (MkSystemTime s (n `mod` 1000000000)) (MkSystemTime t (m `mod` 1000000000))
   it "rounds ties to even across second and day boundaries in either direction" $
     forM_ [minBound, -1, 0, 86399, maxBound - 1] $ \s ->
       forM_ [0, 500000, 1500000, 998500000, 999500000, 1000500000, maxBound] $ \n ->
