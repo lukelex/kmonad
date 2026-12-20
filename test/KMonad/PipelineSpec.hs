@@ -73,12 +73,13 @@ spec = do
         actual `shouldBe` mkPress KeyB
         calls `shouldBe` [mkRelease KeyA, mkPress KeyA, mkPress KeyA]
 
-  it "removes expired hooks before running the timeout action" $
-    pipeline $ \_ d h s -> do
-      let expired = D.rerun d [mkPress KeyA]
-      H.register h $ Hook (Just (Timeout 1 expired)) (const (pure Catch))
-      actual <- pullESrc (S.pull s)
-      liftIO $ actual `shouldBe` mkPress KeyA
+  forM_ [0,1] $ \ms ->
+    it ("removes the hook before running its " <> show ms <> " timeout action") $
+      pipeline $ \_ d h s -> do
+        let expired = D.rerun d [mkPress KeyA]
+        H.register h $ Hook (Just (Timeout ms expired)) (const (pure Catch))
+        actual <- pullESrc (S.pull s)
+        liftIO $ actual `shouldBe` mkPress KeyA
 
   it "delivers every timer in a burst exactly once" $
     pipeline $ \_ _ h s -> do

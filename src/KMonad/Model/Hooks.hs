@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-|
 Module      : KMonad.Model.Hooks
 Description : Component for handling hooks
@@ -27,6 +28,10 @@ import KMonad.Prelude
 
 import Data.Time.Clock.System
 import Data.Unique
+#ifndef mingw32_HOST_OS
+import Control.Concurrent (rtsSupportsBoundThreads)
+import qualified GHC.Event as Event
+#endif
 
 import KMonad.Model.Action hiding (register)
 import KMonad.Model.EventSrc
@@ -110,15 +115,28 @@ register hs h = do
   tag <- liftIO newUnique
   e   <- Entry <$> liftIO getSystemTime <*> ioHook h
   atomically $ modifyTVar' (hs^.hooks) (M.insert tag e)
-  -- If the hook has a timeout, start a thread that will signal timeout
+  -- Send only the tag to the timer; the action stays in the hook store.
   case h^.hTimeout of
     Nothing -> logDebug $ "Registering untimed hook: " <> display (hashUnique tag)
     Just t' -> do
       logDebug $ "Registering " <> display (t'^.delay)
               <> "ms hook: " <> display (hashUnique tag)
-      void . async $ do
-        threadDelay $ 1000 * fromIntegral (t'^.delay)
-        atomically $ putTMVar (hs^.injectTmr) tag
+      liftIO $ scheduleTimeout (hs^.injectTmr) tag (1000 * fromIntegral (t'^.delay))
+
+scheduleTimeout :: TMVar Unique -> Unique -> Int -> IO ()
+scheduleTimeout queue tag micros
+#ifndef mingw32_HOST_OS
+  -- The timer manager runs callbacks on a shared thread. Never wait there
+  -- for a previous notification to be consumed by pull.
+  | rtsSupportsBoundThreads && micros > 0 = do
+      manager <- Event.getSystemTimerManager
+      void $ Event.registerTimeout manager micros $ do
+        sent <- atomically $ tryPutTMVar queue tag
+        unless sent $ void $ async notify
+#endif
+  -- Keep zero-delay hooks asynchronous, including when invoked by a hook.
+  | otherwise = void $ async (threadDelay micros >> notify)
+  where notify = atomically $ putTMVar queue tag
 
 -- | Run timeout action of hook and remove it from the store
 runTimeout :: (HasLogFunc e)
