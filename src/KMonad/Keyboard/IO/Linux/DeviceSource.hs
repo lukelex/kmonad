@@ -29,6 +29,7 @@ import KMonad.Keyboard.IO.Linux.Types
 import KMonad.Util
 
 import qualified Data.Serialize as B (decode)
+import Data.Serialize.Get (runGet, getWord64le, getWord16le, getInt32le)
 import qualified RIO.ByteString as B
 
 import System.INotify
@@ -94,12 +95,15 @@ defEventParser = KeyEventParser 24 decode64
 
 -- | The KeyEventParser that works on my 64-bit Linux environment
 decode64 :: B.ByteString -> Either String LinuxKeyEvent
-decode64 bs = linuxKeyEvent . fliptup <$> result
+decode64 bs
+  | B.length bs == 24 = runGet event bs
+  -- Preserve the exported decoder's errors and handling of trailing data.
+  | otherwise = do
+      (v,c,t,u,s) <- B.decode (B.reverse bs) :: Either String (Int32, Word16, Word16, Word64, Word64)
+      pure $ linuxKeyEvent (s,u,t,c,v)
   where
-    result :: Either String (Int32, Word16, Word16, Word64, Word64)
-    result = B.decode . B.reverse $ bs
-
-    fliptup (a, b, c, d, e) = (e, d, c, b, a)
+    event = linuxKeyEvent <$> ((,,,,) <$> getWord64le <*> getWord64le
+                                     <*> getWord16le <*> getWord16le <*> getInt32le)
 
 
 --------------------------------------------------------------------------------

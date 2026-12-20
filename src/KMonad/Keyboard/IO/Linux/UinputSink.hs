@@ -117,8 +117,7 @@ foreign import ccall "send_event"
 
 -- | Create and acquire a Uinput device
 acquire_uinput_keysink :: MonadIO m => Fd -> UinputCfg -> m Int
-acquire_uinput_keysink (Fd h) c = liftIO $ do
-  cstr <- newCString $ c^.keyboardName
+acquire_uinput_keysink (Fd h) c = liftIO $ withCString (c^.keyboardName) $ \cstr ->
   c_acquire_uinput_keysink h cstr
     (c^.vendorCode) (c^.productCode) (c^.productVersion)
 
