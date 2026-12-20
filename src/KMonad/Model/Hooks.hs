@@ -171,6 +171,7 @@ runTimeout hs tag = do
 
 -- | Run the function stored in a Hook on the event and the elapsed time
 runEntry :: HasLogFunc e => SystemTime -> KeyEvent -> Unique -> Entry -> RIO e Catch
+{-# INLINE runEntry #-}
 runEntry t e k v = do
   logDebug $ "Hook " <> display (hashUnique k) <> ":"
   liftIO $ (v^.keyH) $ Trigger ((v^.time) `tDiff` t) e
@@ -180,6 +181,7 @@ runHooks :: (HasLogFunc e)
   => Hooks
   -> KeyEvent
   -> RIO e (Maybe KeyEvent)
+{-# INLINE runHooks #-}
 runHooks hs e = do
   logDebug $ "Running hooks for event: " <> display e
   -- An empty snapshot needs no transaction. Otherwise claim the current
