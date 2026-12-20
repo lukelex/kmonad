@@ -44,6 +44,14 @@ spec = do
         custom settings = KDefLayer (DefLayer "base" settings)
         src = KDefSrc (DefSrc (Just "other") [KBlock, KEmit KeyB])
         selected b = custom [LSrcName "other", LButton b, LButton (KEmit KeyA)]
+    it "checks the source length before validating bindings" $ do
+      build [custom [LButton (KLayerToggle "missing"), LButton KBlock]]
+        `shouldThrow` message "Mismatch between length of 'defsrc' and deflayer <base>\nSource length: 1\nLayer length: 2"
+      build [custom []]
+        `shouldThrow` message "Mismatch between length of 'defsrc' and deflayer <base>\nSource length: 1\nLayer length: 0"
+    it "checks source selection before length" $
+      build [custom [LSrcName "missing"]]
+        `shouldThrow` message "Reference to non-existent source: missing"
     it "binds only the named source's non-blocked positions" $ do
       c <- build [src, selected (KEmit KeyC)]
       isJust (_km c ^? L.inLayer "base" KeyB) `shouldBe` True

@@ -476,7 +476,7 @@ joinLayer ::
   -> DefLayer                      -- ^ The layer token to join
   -> J (Text, [(Keycode, Button)]) -- ^ The resulting tuple
 joinLayer als ns srcs l@(DefLayer n settings) = do
-  let bs = settings ^.. each . _LButton
+  let bs = [b | LButton b <- settings]
   assocSrc <- optionalLayerSetting l "source" _LSrcName
   implAround <- optionalLayerSetting l "implicit-around" _LImplArnd
 
@@ -487,15 +487,16 @@ joinLayer als ns srcs l@(DefLayer n settings) = do
   when (length bs /= length src) $
     throwError $ LengthMismatch n (length bs) (length src)
 
-  -- Join each button and add it (filtering out KTrans)
-  let
-    f acc (key, b) = do
-      joined <- joinButton ns als b
-      pure $ case (key, joined) of
-        (Just kc, Just b') -> (kc, b') : acc
-        _ -> acc
+  -- Lengths already match. Validate even the buttons at blocked source
+  -- positions, but only store bindings for non-transparent mapped keys.
+  let collect acc (key:keys) (b:buttons) = do
+        joined <- joinButton ns als b
+        case (key, joined) of
+          (Just kc, Just b') -> collect ((kc, b') : acc) keys buttons
+          _ -> collect acc keys buttons
+      collect acc _ _ = pure acc
   maybe id (local . set implArnd) implAround $
-    (n,) <$> foldM f [] (zip src bs)
+    (n,) <$> collect [] src bs
 
 optionalLayerSetting :: DefLayer -> Text -> Prism' DefLayerSetting a -> J (Maybe a)
 optionalLayerSetting (DefLayer n settings) name setting =

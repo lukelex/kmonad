@@ -99,6 +99,7 @@ makeLenses ''LayerStack
 mkLayerStack :: (Foldable t1, Foldable t2, CanKey k, CanKey l)
   => t1 (l, t2 (k, a)) -- ^ The /alist/ of /alists/ describing the mapping
   -> LayerStack l k a
+{-# INLINE mkLayerStack #-}
 mkLayerStack nestMaps = LayerStack [] names bindings
   where
     -- Resolve repeated layer names before flattening: a later layer replaces
