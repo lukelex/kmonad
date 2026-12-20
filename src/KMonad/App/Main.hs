@@ -13,6 +13,7 @@ Portability : non-portable
 module KMonad.App.Main
   ( -- * The entry-point to KMonad
     main
+  , runApp
   )
 where
 
@@ -183,4 +184,8 @@ startApp c = do
   -- Ignore SIGCHLD to avoid zombie processes.
   liftIO . void $ installHandler sigCHLD Ignore Nothing
 #endif
-  runContT (initAppEnv c) (`runRIO` loop)
+  runApp c
+
+-- | Run the event loop with the supplied devices, without changing signal handlers.
+runApp :: HasLogFunc e => AppCfg -> RIO e ()
+runApp c = runContT (initAppEnv c) (`runRIO` loop)
