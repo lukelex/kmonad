@@ -26,6 +26,7 @@ unliftESrc :: (m (Maybe KeyEvent) -> IO (Maybe KeyEvent)) -> EventSrc m -> Event
 unliftESrc u EventSrc{tryESrc, postESrc} = EventSrc tryESrc (u . postESrc)
 
 pullESrc :: MonadIO m => EventSrc m -> m KeyEvent
+{-# INLINE pullESrc #-}
 pullESrc EventSrc{tryESrc, postESrc} = go
  where go = atomically tryESrc >>= postESrc >>= maybe go pure
 

@@ -182,13 +182,13 @@ runHooks :: (HasLogFunc e)
   -> RIO e (Maybe KeyEvent)
 runHooks hs e = do
   logDebug $ "Running hooks for event: " <> display e
-  m <- atomically $ do
-    current <- readTVar (hs^.hooks)
-    unless (M.null current) $ writeTVar (hs^.hooks) M.empty
-    pure current
-  result <- if M.null m
+  -- An empty snapshot needs no transaction. Otherwise claim the current
+  -- store atomically, including any hooks registered since the snapshot.
+  snapshot <- readTVarIO (hs^.hooks)
+  result <- if M.null snapshot
     then pure NoCatch
     else do
+      m <- atomically $ swapTVar (hs^.hooks) M.empty
       now <- liftIO getSystemTime
       -- Sequence every callback in map traversal order, even after a Catch.
       let step k v rest = liftA2 (<>) (runEntry now e k v) rest
@@ -214,6 +214,7 @@ runHooks hs e = do
 pull :: (HasLogFunc e)
   => Hooks                  -- ^ The 'Hooks' environment
   -> EventSrc (RIO e)       -- ^ An action that returns perhaps the next event
+{-# INLINE pull #-}
 pull h@Hooks{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { -- Handle any timer event first, and then try to read from the source
     tryESrc = (Left <$> takeTMVar (h^.injectTmr)) `orElse` (Right <$> tryESrc)
