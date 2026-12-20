@@ -78,6 +78,18 @@ spec = do
   it "preserves the first button error ahead of an unused compose delay" $
     joined duplicate (KTapMacro [KTrans,compose] Nothing)
       `shouldThrow` message "Encountered 'Transparent' outside of top-level layer"
+  it "does not add a delay to empty macros or singleton macros" $ do
+    forM_ [KTapMacro,KTapMacroRelease] $ \make -> do
+      emptyMacro <- joined [] (make [] (Just 5))
+      single <- joined [] (make [KEmit KeyB] (Just 5))
+      scenario emptyMacro (pure ()) `shouldBe` ((), [], 0)
+      scenario single finish `shouldBe` (Catch, tapped KeyB, 0)
+  it "retains the compose prefix delay even for an empty sequence" $ do
+    b <- joined [SCmpSeqDelay 5] (KComposeSeq [])
+    scenario b finish `shouldBe` (Catch, tapped KeyRightAlt <> [Pause 5], 0)
+  it "keeps explicit pauses separate from the delay between macro steps" $ do
+    b <- joined [] (KTapMacro [KEmit KeyB, KPause 9, KEmit KeyC] (Just 2))
+    scenario b finish `shouldBe` (Catch, tapped KeyB <> [Pause 2,Pause 9,Pause 2] <> tapped KeyC, 0)
   forM_ [([],[]), ([SCmpSeqDelay 0],[]), ([SCmpSeqDelay 7],[Pause 7])] $ \(settings,gap) ->
     it ("places compose delays after the prefix and between keys: " <> show settings) $ do
       b <- joined (SCmpSeq (KEmit KeyF1):settings) compose

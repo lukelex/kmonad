@@ -123,7 +123,7 @@ data JCfg = JCfg
   , _implArnd :: ImplArnd -- ^ How to handle implicit `around`s
   , _kes     :: [KExpr] -- ^ The source expressions we operate on
   , _settings :: DefSettings
-  , _composeDelay :: Either JoinError (Maybe Int)
+  , _composePause :: Either JoinError (Maybe Button)
   }
 makeLenses ''JCfg
 
@@ -138,7 +138,7 @@ defJCfg es = case onlyOne (extract _KDefCfg es) of
     , _settings = cfg
     -- Preserve lazy validation: duplicate delays only matter at the first
     -- compose sequence, which may itself appear inside the compose key.
-    , _composeDelay = delaySetting cfg "cmp-seq-delay" _SCmpSeqDelay Nothing
+    , _composePause = fmap delayButton <$> delaySetting cfg "cmp-seq-delay" _SCmpSeqDelay Nothing
     }
 
 -- | Monad in which we join, just Except over Reader
@@ -251,8 +251,8 @@ delaySetting cfg name setting fallback = optionalSetting cfg name setting >>= \c
   Just 0  -> pure Nothing
   value   -> pure value
 
-getCmpSeqDelay :: J (Maybe Int)
-getCmpSeqDelay = view composeDelay >>= either throwError pure
+delayButton :: Int -> Button
+delayButton ms = onPress (pause (fromIntegral ms))
 
 #ifdef linux_HOST_OS
 
@@ -373,7 +373,9 @@ joinButton ns als =
         | S.member t ns = ret b
         | otherwise = throwError $ MissingLayer t
       fi     = fromIntegral
-      isps l = traverse go . maybe l ((`intersperse` l) . KPause . fi)
+      -- Join the user-supplied buttons once, then reuse the same pause
+      -- between them. An explicit zero in a macro still emits a pause.
+      sequenceButtons bs gap = maybe id intersperse gap <$> traverse go bs
   in \case
     -- Variable dereference
     b@(KRef _) -> withDerefAlias als (joinButton ns als) b
@@ -391,14 +393,15 @@ joinButton ns als =
     KLayerNext t -> inLayer t $ layerNext t
 
     -- Various compound buttons
-    KComposeSeq bs     -> do csd <- getCmpSeqDelay
-                             c   <- view cmpKey
-                             csd' <- for csd $ go . KPause . fi
-                             jst $ tapMacro . (c:) . maybe id (:) csd' <$> isps bs csd
-    KTapMacro bs mbD   -> jst $ tapMacro           <$> isps bs mbD
+    KComposeSeq bs -> do
+      gap <- view composePause >>= either throwError pure
+      prefix <- view cmpKey
+      buttons <- sequenceButtons bs gap
+      ret $ tapMacro (prefix : maybe id (:) gap buttons)
+    KTapMacro bs mbD -> jst $ tapMacro <$> sequenceButtons bs (delayButton <$> mbD)
     KBeforeAfterNext b a -> binary beforeAfterNext b a
     KTapMacroRelease bs mbD ->
-      jst $ tapMacroRelease           <$> isps bs mbD
+      jst $ tapMacroRelease <$> sequenceButtons bs (delayButton <$> mbD)
     KAround o i        -> binary around o i
     KTapNext t h       -> binary tapNext t h
     KTapHold s t h     -> binary (tapHold (fi s)) t h

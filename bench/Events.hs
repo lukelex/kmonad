@@ -1,4 +1,4 @@
-{-# LANGUAGE CPP, NoImplicitPrelude, OverloadedStrings #-}
+{-# LANGUAGE CPP, GeneralizedNewtypeDeriving, NoImplicitPrelude, OverloadedStrings #-}
 -- Run each workload separately, e.g. cabal bench events --benchmark-options='hooks +RTS -s'
 module Main where
 
@@ -16,7 +16,8 @@ import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Joiner (joinConfigIO)
 import qualified KMonad.Args.Types as A
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
-import KMonad.Model.Button (emitB)
+import qualified KMonad.Model.Action as Action
+import KMonad.Model.Button (emitB, tapAction)
 import KMonad.Model.BEnv (initBEnv, runBEnv)
 import KMonad.Model.EventSrc
 import qualified KMonad.Model.Hooks as H
@@ -33,6 +34,25 @@ import KMonad.Keyboard.IO.Linux.DeviceSource (decode64)
 import KMonad.Keyboard.IO.Linux.Types (fromLinuxKeyEvent)
 import qualified RIO.ByteString as B
 #endif
+
+-- Exercise the joined tap actions, including lazy macro lists, without
+-- sleeping or acquiring a device. Only emit and pause are expected here.
+newtype Probe a = Probe (RIO (IORef Int) a) deriving (Functor, Applicative, Monad)
+
+countStep :: Probe ()
+countStep = Probe $ ask >>= \counter -> modifyIORef' counter (+1)
+
+instance Action.MonadKIO Probe where
+  emit e = e `seq` countStep
+  pause d = d `seq` countStep
+  hold _ = error "unexpected hold"
+  register _ _ = error "unexpected hook"
+  layerOp _ = error "unexpected layer operation"
+  inject _ = error "unexpected injection"
+  shellCmd _ = error "unexpected command"
+
+instance Action.MonadK Probe where
+  myBinding = pure KeyA
 
 main :: IO ()
 main = do
@@ -57,13 +77,20 @@ main = do
         outputToken = A.KKextSink
 #endif
         source = A.KDefSrc (A.DefSrc Nothing (map A.KEmit codes))
-        joinWork name button = when (null args || name `elem` args) $ lift $ do
+        joinWork name steps button = when (null args || name `elem` args) $ lift $ do
           let row = map (A.LButton . button) codes
           tokens <- newIORef (config : source : [A.KDefLayer (A.DefLayer n row) | n <- rows])
-          replicateM_ 20 $ readIORef tokens >>= joinConfigIO >>= check . A._km
-    joinWork "join-plain" A.KEmit
-    joinWork "join-compose" (\c -> A.KComposeSeq [A.KEmit KeyO, A.KEmit c])
-    joinWork "join-macro" (\c -> A.KTapMacro (replicate 8 (A.KEmit c)) (Just 5))
+          replicateM_ 20 $ do
+            km <- A._km <$> (readIORef tokens >>= joinConfigIO)
+            check km
+            counter <- newIORef 0
+            let Probe exercise = forM_ (km^.L.items) $ \b -> Action.runAction (b^.tapAction)
+            runRIO counter exercise
+            total <- readIORef counter
+            unless (total == steps * M.size (km^.L.items)) $ throwString "incorrect macro length"
+    joinWork "join-plain" 2 A.KEmit
+    joinWork "join-compose" 8 (\c -> A.KComposeSeq [A.KEmit KeyO, A.KEmit c])
+    joinWork "join-macro" 23 (\c -> A.KTapMacro (replicate 8 (A.KEmit c)) (Just 5))
     when (null args || "layers" `elem` args) $ lift $ do
       raw <- newIORef [(n, zip codes codes) | n <- rows]
       replicateM_ 100 $ readIORef raw >>= check . mkLayerStack
