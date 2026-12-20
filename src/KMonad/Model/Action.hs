@@ -207,12 +207,15 @@ matchMy s = (==) <$> my s
 
 -- | Wait for an event to match a predicate and then execute an action
 await :: MonadKIO m => KeyPred -> (KeyEvent -> m Catch) -> m ()
-await p a = hookF InputHook $ \e -> if p e
-  then a e
-  else await p a $> NoCatch
+await p a = listen
+  where
+    listen = hookF InputHook $ \e -> if p e
+      then a e
+      else listen $> NoCatch
 
 -- | Execute an action on the detection of the Switch of the active button.
 awaitMy :: MonadK m => Switch -> m Catch -> m ()
+{-# INLINE awaitMy #-}
 awaitMy s a = matchMy s >>= flip await (const a)
 
 -- | Try to call a function on a succesful match of a predicate within a certain
