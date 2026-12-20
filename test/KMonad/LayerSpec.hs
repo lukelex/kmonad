@@ -9,9 +9,23 @@ import KMonad.Prelude
 import KMonad.Util.LayerStack
 import Test.Hspec
 import Test.QuickCheck (property)
+import qualified RIO.HashSet as S
+import qualified RIO.HashMap as M
 
 spec :: Spec
 spec = do
+  it "replaces duplicate layers wholesale and keeps the last binding per key" $
+    property $ \rows -> do
+      let definitions = rows :: [(Bool, [(Bool,Int)])]
+          actual = mkLayerStack definitions
+          expected = M.fromList [(n, M.fromList pairs) | (n,pairs) <- definitions]
+      actual ^. maps `shouldBe` S.fromList (M.keys expected)
+      forM_ [True,False] $ \n -> forM_ [True,False] $ \k ->
+        actual ^? inLayer n k `shouldBe` (M.lookup n expected >>= M.lookup k)
+  it "retains an empty replacement layer without stale keys" $ do
+    let m = mkLayerStack [(1 :: Int, [(KeyA, True)]), (1, [])]
+    m ^? inLayer 1 KeyA `shouldBe` Nothing
+    m ^. maps `shouldBe` S.singleton 1
   it "looks through transparent layers in stack order" $ property $ \bindings -> do
     let layers = zip [0 :: Int ..] (bindings :: [Maybe Int])
         m = mkLayerStack [(n, maybe [] (\x -> [(KeyA, x)]) v) | (n,v) <- layers]

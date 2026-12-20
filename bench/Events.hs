@@ -13,6 +13,8 @@ import qualified KMonad.Keyboard.IO.Windows.Types as Win
 import qualified KMonad.Keyboard.IO.Linux.Types as Linux
 import KMonad.Keyboard.ComposeSeq (ssComposed)
 import KMonad.Args.Parser (parseTokens)
+import KMonad.Args.Joiner (joinConfigIO)
+import qualified KMonad.Args.Types as A
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
 import KMonad.Model.Button (emitB)
 import KMonad.Model.BEnv (initBEnv, runBEnv)
@@ -21,6 +23,8 @@ import qualified KMonad.Model.Hooks as H
 import qualified KMonad.Model.Keymap as K
 import KMonad.Prelude
 import KMonad.Util.LayerStack (mkLayerStack)
+import qualified KMonad.Util.LayerStack as L
+import qualified RIO.HashMap as M
 import qualified KMonad.Util.MultiMap as Q
 import System.Environment (getArgs)
 import qualified RIO.Text as T
@@ -36,6 +40,33 @@ main = do
   runRIO (mempty :: LogFunc) $ flip runContT pure $ do
     let run name action = when (null args || name `elem` args) $
           lift $ replicateM_ 500000 action
+    -- Keep tokenization and device acquisition out of the join benchmarks.
+    let codes = take 48 [Key1 ..]
+        rows = map tshow [1 .. 100 :: Int]
+        check km = unless (M.size (km^.L.items) == length rows * length codes) $
+          throwString "missing layer bindings"
+        config = A.KDefCfg [A.SIToken inputToken, A.SOToken outputToken, A.SCmpSeqDelay 5]
+#ifdef linux_HOST_OS
+        inputToken = A.KDeviceSource "unused" False
+        outputToken = A.KUinputSink "unused" Nothing
+#elif defined(mingw32_HOST_OS)
+        inputToken = A.KLowLevelHookSource
+        outputToken = A.KSendEventSink Nothing
+#else
+        inputToken = A.KIOKitSource Nothing
+        outputToken = A.KKextSink
+#endif
+        source = A.KDefSrc (A.DefSrc Nothing (map A.KEmit codes))
+        joinWork name button = when (null args || name `elem` args) $ lift $ do
+          let row = map (A.LButton . button) codes
+          tokens <- newIORef (config : source : [A.KDefLayer (A.DefLayer n row) | n <- rows])
+          replicateM_ 20 $ readIORef tokens >>= joinConfigIO >>= check . A._km
+    joinWork "join-plain" A.KEmit
+    joinWork "join-compose" (\c -> A.KComposeSeq [A.KEmit KeyO, A.KEmit c])
+    joinWork "join-macro" (\c -> A.KTapMacro (replicate 8 (A.KEmit c)) (Just 5))
+    when (null args || "layers" `elem` args) $ lift $ do
+      raw <- newIORef [(n, zip codes codes) | n <- rows]
+      replicateM_ 100 $ readIORef raw >>= check . mkLayerStack
     -- Read mutable inputs to avoid sharing one evaluated result across runs.
     stamp <- newIORef (MkSystemTime 1700000001 1234567)
     run "elapsed" $ do

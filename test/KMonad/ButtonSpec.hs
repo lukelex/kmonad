@@ -2,13 +2,17 @@ module KMonad.ButtonSpec (spec) where
 
 import Control.Monad.State.Strict (State, evalState, gets, modify')
 import KMonad.Keyboard
+import KMonad.Args.Joiner (joinConfigIO)
+import KMonad.Args.Types
+import KMonad.Test.Config (cfg, layer, message)
+import qualified KMonad.Util.LayerStack as L
 import KMonad.Model.Action
 import qualified KMonad.Model.Button as B
 import KMonad.Prelude
 import KMonad.Util (Milliseconds)
-import Test.Hspec (Spec, it, shouldBe)
+import Test.Hspec (Spec, it, shouldBe, shouldThrow)
 
-data Effect = Output KeyEvent | Block Bool | Inject KeyEvent deriving (Eq, Show)
+data Effect = Output KeyEvent | Block Bool | Inject KeyEvent | Pause Milliseconds deriving (Eq, Show)
 data World = World { effects :: [Effect], pending :: [Hook Sim] }
 newtype Sim a = Sim (State World a) deriving (Functor, Applicative, Monad)
 
@@ -24,7 +28,7 @@ instance MonadKIO Sim where
   register InputHook h = Sim $ modify' $ \w -> w { pending = h : pending w }
   register OutputHook _ = error "unexpected output hook"
   inject = record . Inject
-  pause _ = error "unexpected pause"
+  pause = record . Pause
   layerOp _ = error "unexpected layer operation"
   shellCmd _ = error "unexpected command"
 
@@ -56,6 +60,38 @@ scenario button steps = evalState run (World [] [])
 
 spec :: Spec
 spec = do
+  let joined settings b = do
+        let conf = cfg & _KDefCfg %~ (<> settings)
+        c <- runRIO (mempty :: LogFunc) $ joinConfigIO
+          [conf, KDefSrc (DefSrc Nothing [KEmit KeyA]), layer "base" b]
+        maybe (throwString "missing binding") pure (_km c ^? L.inLayer "base" KeyA)
+      seqButtons = [KEmit KeyO, KEmit KeyC]
+      compose = KComposeSeq seqButtons
+      tapped k = [Output (mkPress k), Output (mkRelease k)]
+      finish = key 0 (mkRelease KeyA)
+      duplicate = [SCmpSeqDelay 1, SCmpSeqDelay 2]
+  it "only validates duplicate compose delays when a compose binding is used" $ do
+    void $ joined duplicate (KEmit KeyA)
+    joined duplicate compose `shouldThrow` message "Duplicate setting in 'defcfg': cmp-seq-delay"
+    joined (duplicate <> [SCmpSeq compose]) KBlock
+      `shouldThrow` message "Duplicate setting in 'defcfg': cmp-seq-delay"
+  it "preserves the first button error ahead of an unused compose delay" $
+    joined duplicate (KTapMacro [KTrans,compose] Nothing)
+      `shouldThrow` message "Encountered 'Transparent' outside of top-level layer"
+  forM_ [([],[]), ([SCmpSeqDelay 0],[]), ([SCmpSeqDelay 7],[Pause 7])] $ \(settings,gap) ->
+    it ("places compose delays after the prefix and between keys: " <> show settings) $ do
+      b <- joined (SCmpSeq (KEmit KeyF1):settings) compose
+      scenario b finish `shouldBe`
+        (Catch, tapped KeyF1 <> gap <> tapped KeyO <> gap <> tapped KeyC, 0)
+  forM_ [Nothing, Just 0, Just 8] $ \delayMs ->
+    it ("preserves macro delay and final release ordering: " <> show delayMs) $ do
+      let gap = maybe [] (\d -> [Pause (fromIntegral d)]) delayMs
+      normal <- joined [] (KTapMacro seqButtons delayMs)
+      onRelease <- joined [] (KTapMacroRelease seqButtons delayMs)
+      scenario normal (pure ()) `shouldBe` ((), tapped KeyO <> gap <> [Output (mkPress KeyC)], 1)
+      scenario onRelease (pure ()) `shouldBe` ((), tapped KeyO <> gap, 1)
+      forM_ [normal,onRelease] $ \b ->
+        scenario b finish `shouldBe` (Catch, tapped KeyO <> gap <> tapped KeyC, 0)
   let esc = B.emitB KeyEsc
       ctrl = B.emitB KeyLeftCtrl
       button = B.tapHold 200 esc ctrl
