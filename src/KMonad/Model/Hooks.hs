@@ -38,8 +38,6 @@ import KMonad.Model.EventSrc
 import KMonad.Keyboard
 import KMonad.Util
 
-import RIO.Partial (fromJust)
-
 import qualified RIO.HashMap as M
 
 --------------------------------------------------------------------------------
@@ -160,7 +158,9 @@ runTimeout hs tag = do
       logDebug $ "Hook timeout ignored (already triggered): " <> display (hashUnique tag)
     Just e' -> do
       logDebug $ "Handling timeout of hook: " <> display (hashUnique tag)
-      liftIO $ e' ^. hTimeout . to fromJust . action
+      case e' ^. hTimeout of
+        Just t  -> liftIO (t ^. action)
+        Nothing -> error "runTimeout: received a timer for an untimed hook"
 
 
 --------------------------------------------------------------------------------

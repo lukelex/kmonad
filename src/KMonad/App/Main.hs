@@ -134,28 +134,27 @@ pressKey :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> RIO e ()
 pressKey c =
   view keymap >>= flip Km.lookupKey c >>= \case
 
-    -- If the keycode does not occur in our keymap
-    Nothing -> do
-      ft <- view fallThrough
-      when ft $ do
-          emit $ mkPress c
-          await (isReleaseOf c) $ \_ -> do
-            emit $ mkRelease c
-            pure Catch
+    Nothing -> pressFallthrough c
+    Just b  -> pressMapped b
 
-    -- If the keycode does occur in our keymap
-    Just b  -> runBEnv b Press >>= \case
-      Nothing -> pure ()  -- If the previous action on this key was *not* a release
-      Just a  -> do
-        -- Execute the press and register the release
-        app <- view appEnv
-        runRIO (KEnv app b) $ do
-          runAction a
-          awaitMy Release $ do
-            runBEnv b Release >>= \case
-              Nothing -> pure ()
-              Just a  -> runAction a
-            pure Catch
+pressFallthrough :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> RIO e ()
+pressFallthrough c = do
+  ft <- view fallThrough
+  when ft $ do
+    emit $ mkPress c
+    await (isReleaseOf c) $ \_ -> emit (mkRelease c) $> Catch
+
+-- Keep the original binding for release even if the active layer changes.
+pressMapped :: HasAppEnv e => BEnv -> RIO e ()
+pressMapped b = runBEnv b Press >>= \case
+  Nothing -> pure ()
+  Just a -> do
+    app <- view appEnv
+    runRIO (KEnv app b) $ do
+      runAction a
+      awaitMy Release $ do
+        runBEnv b Release >>= traverse_ runAction
+        pure Catch
 
 --------------------------------------------------------------------------------
 -- $loop
