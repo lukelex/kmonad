@@ -55,3 +55,9 @@ spec = do
     let switches = map (\down -> if down then Press else Release) xs
     actual <- mapM (runBEnv b) switches
     map isJust actual `shouldBe` zipWith (/=) switches (Release:switches)
+
+  it "accepts exactly one transition for concurrent identical events" $ do
+    b <- initBEnv (emitB KeyA) KeyA
+    forM_ [Press, Release, Press, Release] $ \s -> do
+      results <- replicateConcurrently 32 (runBEnv b s)
+      length (catMaybes results) `shouldBe` 1

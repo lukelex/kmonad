@@ -56,8 +56,9 @@ initBEnv b c = BEnv b c <$> newMVar Release
 -- different from the 'lastSwitch' field. I.e. pressing a pressed button or
 -- releasing a released button does nothing.
 runBEnv :: MonadUnliftIO m => BEnv -> Switch -> m (Maybe Action)
-runBEnv b a =
-  modifyMVar (b^.lastSwitch) $ \l -> pure $ case (a, l) of
-    (Press, Release) -> (Press,   Just $ b^.pressAction)
-    (Release, Press) -> (Release, Just $ b^.releaseAction)
-    _                -> (a,       Nothing)
+runBEnv b a = do
+  previous <- swapMVar (b^.lastSwitch) a
+  pure $ case (a, previous) of
+    (Press, Release) -> Just $ b^.pressAction
+    (Release, Press) -> Just $ b^.releaseAction
+    _                -> Nothing

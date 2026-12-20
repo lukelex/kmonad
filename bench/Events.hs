@@ -7,6 +7,7 @@ import KMonad.Keyboard.ComposeSeq (ssComposed)
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
 import KMonad.Model.Button (emitB)
+import KMonad.Model.BEnv (initBEnv, runBEnv)
 import KMonad.Model.EventSrc
 import qualified KMonad.Model.Hooks as H
 import qualified KMonad.Model.Keymap as K
@@ -41,6 +42,8 @@ main = do
       [("base", [(KeyA, emitB KeyB)]), ("overlay", [(KeyB, emitB KeyA)])]
     lift $ K.layerOp km (PushLayer "overlay")
     run "lookup" $ forM_ [KeyA, KeyB, KeyC] $ \k -> K.lookupKey km k >>= evaluate
+    button <- initBEnv (emitB KeyB) KeyA
+    run "switch" $ forM_ [Press, Press, Release] $ \s -> runBEnv button s >>= evaluate
 #ifdef linux_HOST_OS
     -- Read through a mutable reference to prevent sharing a single decode.
     input <- newIORef (B.replicate 16 0 <> B.pack [1,0,30,0,1,0,0,0])
