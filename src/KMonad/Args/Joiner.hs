@@ -24,7 +24,7 @@ module KMonad.Args.Joiner
   )
 where
 
-import KMonad.Prelude hiding (uncons)
+import KMonad.Prelude
 import KMonad.Util
 
 import KMonad.Args.Types
@@ -51,7 +51,7 @@ import KMonad.Keyboard.IO.Mac.KextSink
 
 import Control.Monad.Except
 
-import RIO.List (intersperse, uncons, sort, group, find)
+import RIO.List (intersperse, find)
 import qualified KMonad.Util.LayerStack  as L
 import qualified RIO.NonEmpty     as NE
 import qualified RIO.HashMap      as M
@@ -121,14 +121,25 @@ instance Exception JoinError
 data JCfg = JCfg
   { _cmpKey  :: Button  -- ^ How to prefix compose-sequences
   , _implArnd :: ImplArnd -- ^ How to handle implicit `around`s
-  , _kes     :: [KExpr] -- ^ The source expresions we operate on
+  , _kes     :: [KExpr] -- ^ The source expressions we operate on
+  , _settings :: DefSettings
+  , _composeDelay :: Either JoinError (Maybe Int)
   }
 makeLenses ''JCfg
 
-defJCfg :: [KExpr] ->JCfg
-defJCfg = JCfg
-  (emitB KeyRightAlt)
-  IAAround
+defJCfg :: [KExpr] -> Either JoinError JCfg
+defJCfg es = case onlyOne (extract _KDefCfg es) of
+  Left None -> Left (MissingBlock "defcfg")
+  Left Duplicate -> Left (DuplicateBlock "defcfg")
+  Right cfg -> Right JCfg
+    { _cmpKey = emitB KeyRightAlt
+    , _implArnd = IAAround
+    , _kes = es
+    , _settings = cfg
+    -- Preserve lazy validation: duplicate delays only matter at the first
+    -- compose sequence, which may itself appear inside the compose key.
+    , _composeDelay = delaySetting cfg "cmp-seq-delay" _SCmpSeqDelay Nothing
+    }
 
 -- | Monad in which we join, just Except over Reader
 newtype J a = J { unJ :: ExceptT JoinError (Reader JCfg) a }
@@ -147,7 +158,7 @@ runJ j = runReader (runExceptT $ unJ j)
 -- NOTE: We start joinConfig with the default JCfg, but joinConfig might locally
 -- override settings by things it reads from the config itself.
 joinConfigIO :: HasLogFunc e => [KExpr] -> RIO e CfgToken
-joinConfigIO es = case runJ joinConfig $ defJCfg es of
+joinConfigIO es = case defJCfg es >>= runJ joinConfig of
   Left  e -> throwM e
   Right c -> pure c
 
@@ -161,17 +172,9 @@ data SingletonError
 
 -- | Take the head of a list, or else throw the appropriate error
 onlyOne :: [a] -> Either SingletonError a
-onlyOne xs = case uncons xs of
-  Just (x, []) -> Right x
-  Just _       -> Left Duplicate
-  Nothing      -> Left None
-
--- | Take the one and only block matching the prism from the expressions
-oneBlock :: Text -> Prism' KExpr a -> J a
-oneBlock t l = (view kes <&> (extract l >>> onlyOne)) >>= \case
-  Right x        -> pure x
-  Left None      -> throwError $ MissingBlock t
-  Left Duplicate -> throwError $ DuplicateBlock t
+onlyOne []  = Left None
+onlyOne [x] = Right x
+onlyOne _   = Left Duplicate
 
 -- | Update the JCfg and then run the entire joining process
 joinConfig :: J CfgToken
@@ -182,13 +185,14 @@ joinConfig' :: J CfgToken
 joinConfig' = do
 
   es <- view kes
+  cfg <- view settings
 
   -- Extract the IO settings
-  i  <- requiredSetting "input" _SIToken >>= pickInput
-  o  <- requiredSetting "output" _SOToken >>= pickOutput
-  ft <- fromMaybe False <$> optionalSetting "fallthrough" _SFallThrough
-  al <- fromMaybe False <$> optionalSetting "allow-cmd" _SAllowCmd
-  ksd <- delaySetting "key-seq-delay" _SKeySeqDelay (Just 1)
+  i  <- requiredSetting cfg "input" _SIToken >>= pickInput
+  o  <- requiredSetting cfg "output" _SOToken >>= pickOutput
+  ft <- fromMaybe False <$> optionalSetting cfg "fallthrough" _SFallThrough
+  al <- fromMaybe False <$> optionalSetting cfg "allow-cmd" _SAllowCmd
+  ksd <- delaySetting cfg "key-seq-delay" _SKeySeqDelay (Just 1)
 
   -- Extract the other blocks and join them into a keymap
   let als = extract _KDefAlias es
@@ -214,7 +218,7 @@ getOverride :: J JCfg
 getOverride = do
   -- FIXME: duplicates don't throw errors
   env <- ask
-  cfg <- oneBlock "defcfg" _KDefCfg
+  cfg <- view settings
   let getB = joinButton S.empty M.empty
   let go e v = case v of
         SCmpSeq b  -> getB b >>= maybe (throwError InvalidComposeKey)
@@ -227,27 +231,28 @@ getOverride = do
 runLF :: HasLogFunc lf => RIO lf a -> lf -> IO a
 runLF = flip runRIO
 
-optionalSetting :: Text -> Prism' DefSetting a -> J (Maybe a)
-optionalSetting name setting = do
-  cfg <- oneBlock "defcfg" _KDefCfg
+optionalSetting :: MonadError JoinError m
+  => DefSettings -> Text -> Prism' DefSetting a -> m (Maybe a)
+optionalSetting cfg name setting =
   case onlyOne (extract setting cfg) of
     Right value    -> pure (Just value)
     Left None      -> pure Nothing
     Left Duplicate -> throwError $ DuplicateSetting name
 
-requiredSetting :: Text -> Prism' DefSetting a -> J a
-requiredSetting name setting = optionalSetting name setting >>=
+requiredSetting :: DefSettings -> Text -> Prism' DefSetting a -> J a
+requiredSetting cfg name setting = optionalSetting cfg name setting >>=
   maybe (throwError $ MissingSetting name) pure
 
 -- An explicit zero disables the delay even when the default is nonzero.
-delaySetting :: Text -> Prism' DefSetting Int -> Maybe Int -> J (Maybe Int)
-delaySetting name setting fallback = optionalSetting name setting >>= \case
+delaySetting :: MonadError JoinError m
+  => DefSettings -> Text -> Prism' DefSetting Int -> Maybe Int -> m (Maybe Int)
+delaySetting cfg name setting fallback = optionalSetting cfg name setting >>= \case
   Nothing -> pure fallback
   Just 0  -> pure Nothing
   value   -> pure value
 
 getCmpSeqDelay :: J (Maybe Int)
-getCmpSeqDelay = delaySetting "cmp-seq-delay" _SCmpSeqDelay Nothing
+getCmpSeqDelay = view composeDelay >>= either throwError pure
 
 #ifdef linux_HOST_OS
 

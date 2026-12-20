@@ -18,6 +18,27 @@ spec = do
     parseTokens "(defcfg input (iokit-registry-id 42))"
       `shouldBe` Right [KDefCfg [SIToken (KIOKitRegistryID 42)]]
 
+  describe "configuration settings" $ do
+    let load blocks = runRIO (mempty :: LogFunc) $ joinConfigIO
+          (blocks <> [KDefSrc (DefSrc Nothing [KEmit KeyA]), layer "base" KBlock])
+        configured extra = load [cfg & _KDefCfg %~ (<> extra)]
+        values c = (_flt c, _allow c, _ksd c)
+    it "reports missing or duplicate defcfg before checking settings" $ do
+      load [] `shouldThrow` message "Missing at least 1 block of type: defcfg"
+      load [KDefCfg [],cfg] `shouldThrow` message "Encountered duplicate block of type: defcfg"
+    it "checks required input before output" $
+      load [KDefCfg []] `shouldThrow` message "Missing setting in 'defcfg': input"
+    it "retains defaults and distinguishes zero from an omitted key delay" $ do
+      values <$> configured [] `shouldReturn` (False,False,Just 1)
+      values <$> configured [SFallThrough True,SAllowCmd True,SKeySeqDelay 0]
+        `shouldReturn` (True,True,Nothing)
+      values <$> configured [SKeySeqDelay 7] `shouldReturn` (False,False,Just 7)
+    it "checks overrides before duplicate optional settings" $ do
+      let duplicates = [SFallThrough False,SFallThrough True]
+      configured duplicates `shouldThrow` message "Duplicate setting in 'defcfg': fallthrough"
+      configured (duplicates <> [SCmpSeq KTrans])
+        `shouldThrow` message "Encountered invalid button as Compose key"
+
   describe "joining layers" $ do
     let named n = layer n (KEmit KeyA)
         custom settings = KDefLayer (DefLayer "base" settings)
