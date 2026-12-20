@@ -5,9 +5,12 @@ module Main where
 import KMonad.Keyboard
 import qualified KMonad.Gesture as G
 import Data.Time.Clock.System (SystemTime(..))
+import Foreign.Marshal.Alloc (alloca)
+import Foreign.Storable (peek, poke)
 import KMonad.Util (tDiff, using)
 import qualified KMonad.Keyboard.IO.Mac.Types as Mac
 import qualified KMonad.Keyboard.IO.Windows.Types as Win
+import qualified KMonad.Keyboard.IO.Linux.Types as Linux
 import KMonad.Keyboard.ComposeSeq (ssComposed)
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
@@ -41,15 +44,31 @@ main = do
     key <- newIORef (mkPress KeyA)
     run "display" $ readIORef key >>= evaluate . T.length . textDisplay
     -- Exercise both translation directions without requiring native drivers.
-    keys <- newIORef [mkPress KeyA, mkRelease KeySpace, mkPress KeyLeftShift, mkRelease KeyF1]
-    run "windows" $ readIORef keys >>= mapM_ (\e ->
-      case Win.toWinKeyEvent e >>= Win.fromWinKeyEvent of
-        Right actual | actual == e -> pure ()
-        _ -> throwString "Windows key conversion failed")
-    run "mac" $ readIORef keys >>= mapM_ (\e ->
-      case either (const Nothing) Mac.fromMacKeyEvent (Mac.toMacKeyEvent e) of
-        Just (Right actual) | actual == e -> pure ()
-        _ -> throwString "Mac key conversion failed")
+    keys <- newIORef [mkPress KeyA, mkRelease KeySpace, mkPress KeyLeftShift, mkRelease KeyF1,
+                      mkPress KeyNextSong, mkRelease KeyPlayPause]
+    run "linux-output" $ do
+      now <- readIORef stamp
+      events <- readIORef keys
+      forM_ events $ \e -> do
+        let Linux.LinuxKeyEvent (s,n,t,c,v) = Linux.toLinuxKeyEvent e now
+            Linux.LinuxKeyEvent (ss,sn,st,sc,sv) = Linux.sync now
+        unless (s == ss && n == sn && t == 1 && c == fromIntegral (fromEnum (e^.keycode))
+                && v == (if isPress e then 1 else 0) && st == 0 && sc == 0 && sv == 0) $
+          throwString "Linux output conversion failed"
+    when (null args || "windows" `elem` args) $ liftIO $ alloca $ \ptr ->
+      replicateM_ 500000 $ readIORef keys >>= mapM_ (\e -> do
+        either throwIO (poke ptr) (Win.toWinKeyEvent e)
+        raw <- peek ptr
+        case Win.fromWinKeyEvent raw of
+          Right actual | actual == e -> pure ()
+          _ -> throwString "Windows key conversion failed")
+    when (null args || "mac" `elem` args) $ liftIO $ alloca $ \ptr ->
+      replicateM_ 500000 $ readIORef keys >>= mapM_ (\e -> do
+        either throwIO (poke ptr) (Mac.toMacKeyEvent e)
+        raw <- peek ptr
+        case Mac.fromMacKeyEvent raw of
+          Just (Right actual) | actual == e -> pure ()
+          _ -> throwString "Mac key conversion failed")
     when (null args || "device" `elem` args) $ do
       src <- using =<< lift (mkKeySource (pure ()) pure (const (readIORef key)))
       snk <- using =<< lift (mkKeySink (pure ()) pure (const (writeIORef key)))
