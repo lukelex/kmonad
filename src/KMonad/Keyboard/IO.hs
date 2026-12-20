@@ -42,6 +42,7 @@ mkKeySink :: HasLogFunc e
   -> (snk -> RIO e ())              -- ^ Action to close the keysink
   -> (snk -> KeyEvent -> RIO e ())  -- ^ Action to write to the keysink
   -> RIO e (Acquire KeySink)
+{-# INLINE mkKeySink #-}
 mkKeySink o c w = do
   u     <- askUnliftIO
   let open        = unliftIO u $ logInfo "Opening KeySink" >> o
@@ -52,6 +53,7 @@ mkKeySink o c w = do
 
 -- | Emit a key to the OS
 emitKey :: (HasLogFunc e) => KeySink -> KeyEvent -> RIO e ()
+{-# INLINE emitKey #-}
 emitKey snk e = do
   logDebug $ "Emitting: " <> display e
   liftIO $ emitKeyWith snk e
@@ -69,6 +71,7 @@ mkKeySource :: HasLogFunc e
   -> (src -> RIO e ())       -- ^ Action to close the keysource
   -> (src -> RIO e KeyEvent) -- ^ Action to read from the keysource
   -> RIO e (Acquire KeySource)
+{-# INLINE mkKeySource #-}
 mkKeySource o c r = do
   u <- askUnliftIO
   let open      = unliftIO u $ logInfo "Opening KeySource" >> o
@@ -79,6 +82,7 @@ mkKeySource o c r = do
 
 -- | Wait for the next key from the OS
 awaitKey :: (HasLogFunc e) => KeySource -> RIO e KeyEvent
+{-# INLINE awaitKey #-}
 awaitKey src = do
   e <- liftIO . awaitKeyWith $ src
   logDebug $ "\n" <> display (T.replicate 80 "-")
