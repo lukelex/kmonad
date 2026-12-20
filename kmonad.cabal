@@ -230,6 +230,7 @@ test-suite spec
       KMonad.LayerSpec
       KMonad.LinuxEventSpec
       KMonad.PipelineSpec
+      KMonad.PlatformSpec
       KMonad.TimeSpec
       KMonad.ButtonSpec
   default-language:
