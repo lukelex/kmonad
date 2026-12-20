@@ -3,6 +3,8 @@
 module Main where
 
 import KMonad.Keyboard
+import KMonad.Keyboard.ComposeSeq (ssComposed)
+import KMonad.Args.Parser (parseTokens)
 import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
 import KMonad.Model.Button (emitB)
 import KMonad.Model.EventSrc
@@ -11,6 +13,7 @@ import qualified KMonad.Model.Keymap as K
 import KMonad.Prelude
 import KMonad.Util.LayerStack (mkLayerStack)
 import System.Environment (getArgs)
+import qualified RIO.Text as T
 #ifdef linux_HOST_OS
 import KMonad.Keyboard.IO.Linux.DeviceSource (decode64)
 import KMonad.Keyboard.IO.Linux.Types (fromLinuxKeyEvent)
@@ -25,6 +28,15 @@ main = do
           lift $ replicateM_ 500000 action
     hooks <- H.mkHooks (EventSrc (pure ()) (const (pure (Just (mkPress KeyA)))))
     run "hooks" (pullESrc (H.pull hooks))
+    run "active" $ do
+      replicateM_ 4 $ H.register hooks (Hook Nothing (const (pure NoCatch)))
+      void $ pullESrc (H.pull hooks)
+    when (null args || "compose" `elem` args) $ lift $ do
+      let chars = T.unwords [T.singleton c | (_,c,_) <- ssComposed]
+      forM_ [1..100 :: Int] $ \i ->
+        case parseTokens ("(deflayer test" <> tshow i <> " " <> chars <> " )") of
+          Left err -> throwString (show err)
+          Right tokens -> void $ evaluate (length tokens)
     km <- K.mkKeymap "base" $ mkLayerStack
       [("base", [(KeyA, emitB KeyB)]), ("overlay", [(KeyB, emitB KeyA)])]
     lift $ K.layerOp km (PushLayer "overlay")

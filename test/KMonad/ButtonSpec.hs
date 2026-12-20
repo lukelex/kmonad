@@ -28,8 +28,8 @@ instance MonadKIO Sim where
   layerOp _ = error "unexpected layer operation"
   shellCmd _ = error "unexpected command"
 
--- These scenarios have one live hook at a time. Consume it before
--- running the callback so a replacement survives to the next step.
+-- Each simulated step consumes a single hook before running its callback
+-- so a replacement survives to the next step.
 next :: Sim (Hook Sim)
 next = Sim $ do
   hs <- gets pending
@@ -73,3 +73,14 @@ spec = do
     scenario (B.tapHoldNext 200 esc ctrl Nothing)
       ((,) <$> key 1 (mkPress KeyB) <*> key 5 release) `shouldBe`
       ((NoCatch, Catch), [Output (mkPress KeyLeftCtrl), Output (mkRelease KeyLeftCtrl)], 0)
+  let multi = B.multiTap ctrl [(200, esc)]
+  it "uses the remaining multi-tap window after release" $
+    scenario multi ((,) <$> key 125 release <*> expire) `shouldBe`
+      ((Catch, 75), [Block True, Output (mkPress KeyEsc), Output (mkRelease KeyEsc), Block False], 0)
+  it "releases the final multi-tap binding on the second release" $
+    scenario multi ((,,) <$> key 10 release <*> key 10 (mkPress KeyA) <*> key 10 release)
+      `shouldBe` ((Catch, Catch, Catch),
+        [Block True, Output (mkPress KeyLeftCtrl), Block False, Output (mkRelease KeyLeftCtrl)], 0)
+  it "arms the inner timeout only after the outer tap-hold expires" $
+    scenario (B.tapHold 100 esc button) expire `shouldBe`
+      (100, [Block True, Block True, Block False], 2)

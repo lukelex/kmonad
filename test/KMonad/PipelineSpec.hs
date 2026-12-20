@@ -1,6 +1,7 @@
 module KMonad.PipelineSpec (spec) where
 
 import Control.Monad (replicateM)
+import GHC.Conc (catchSTM, throwSTM)
 import KMonad.Keyboard
 import KMonad.Model.Action hiding (timeout)
 import qualified KMonad.Model.Dispatch as D
@@ -12,6 +13,9 @@ import Test.Hspec
 import Test.QuickCheck (property)
 
 type App = RIO LogFunc
+
+data Ready = Ready deriving Show
+instance Exception Ready
 
 -- Keep individual filtered steps observable, including timeouts.
 step :: EventSrc App -> App (Maybe KeyEvent)
@@ -73,6 +77,19 @@ spec = do
         actual `shouldBe` mkPress KeyB
         calls `shouldBe` [mkRelease KeyA, mkPress KeyA, mkPress KeyA]
 
+  it "continues after a catch even when every callback catches" $
+    pipeline $ \_ d h s -> do
+      seen <- newIORef []
+      let ids = [1..64 :: Int]
+      forM_ ids $ \i -> H.register h $ Hook Nothing $ \_ ->
+        modifyIORef' seen (i:) $> Catch
+      D.rerun d [mkPress KeyA, mkRelease KeyA]
+      actual <- pullESrc (S.pull s)
+      calls <- readIORef seen
+      liftIO $ do
+        actual `shouldBe` mkRelease KeyA
+        calls `shouldMatchList` ids
+
   forM_ [0,1] $ \ms ->
     it ("removes the hook before running its " <> show ms <> " timeout action") $
       pipeline $ \_ d h s -> do
@@ -93,6 +110,21 @@ spec = do
       liftIO $ do
         results `shouldBe` replicate (length ids) Nothing
         actual `shouldMatchList` ids
+
+  it "prioritizes a ready timeout over a ready key without losing the key" $
+    pipeline $ \input _ h s -> do
+      fired <- newIORef False
+      H.register h $ Hook (Just (Timeout 1 (writeIORef fired True))) (const (pure Catch))
+      case S.pull s :: EventSrc App of
+        EventSrc{tryESrc} -> atomically $ do
+          -- Roll back the take once the timer is ready, then queue the key
+          -- in the same transaction. No wall-clock assumptions are needed.
+          catchSTM (tryESrc >> throwSTM Ready) (\Ready -> pure ())
+          putTMVar input (mkPress KeyA)
+      firstStep <- step (S.pull s)
+      expired <- readIORef fired
+      secondStep <- step (S.pull s)
+      liftIO $ (firstStep, expired, secondStep) `shouldBe` (Nothing, True, Just (mkPress KeyA))
 
   it "ignores a timeout if the key callback already consumed its hook" $
     pipeline $ \_ d h s -> do
