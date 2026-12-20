@@ -130,11 +130,15 @@ lookupKey h c = liftIO $ do
         Just b -> pure (Just b)
         Nothing -> case M.lookup k (m^.Ls.items) of
           Nothing -> fallback
-          Just button -> do
-            b <- initBEnv button c
-            -- Concurrent first lookups must return the same switch state.
-            atomicModifyIORef' (h^.bindings) $ \bs -> case M.lookup k bs of
-              Just existing -> (bs, Just existing)
-              Nothing -> (M.insert k b bs, Just b)
+          Just button -> Just <$> initializeBinding h k button
         where k = (n, c)
   go (m^.Ls.stack)
+
+-- A concurrent lookup may have installed the binding since our cache read.
+-- Always return the winning environment so both callers share switch state.
+initializeBinding :: Keymap -> (LayerTag, Keycode) -> Button -> IO BEnv
+initializeBinding h k@(_, c) button = do
+  candidate <- initBEnv button c
+  atomicModifyIORef' (h^.bindings) $ \bs -> case M.lookup k bs of
+    Just existing -> (bs, existing)
+    Nothing -> (M.insert k candidate bs, candidate)
