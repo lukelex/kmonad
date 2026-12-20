@@ -1,6 +1,7 @@
 {-# LANGUAGE NoImplicitPrelude, OverloadedStrings #-}
 -- cabal bench typing --benchmark-options='200000 +RTS -N2 -s'
 -- cabal bench typing --benchmark-options='profile 200000 500 warn +RTS -N2 -s'
+-- cabal bench typing --benchmark-options='soak 1000000 500 warn +RTS -N2 -s'
 module Main where
 
 import GHC.Clock (getMonotonicTimeNSec)
@@ -52,28 +53,46 @@ record :: KeyEvent -> ByteString
 record e = B.replicate 16 0 <> B.pack [1,0,fromIntegral (fromEnum (e^.keycode)),0,v,0,0,0]
   where v = if e^.switch == Press then 1 else 0
 
+-- During a soak, interleave timed decisions with the normal workload.
+-- H buffers the macro and I until H is tapped. The macro's K remains
+-- pressed across I's hold timeout and is released only when D goes up.
+overlap, overlapOutput :: [KeyEvent]
+overlap = [mkPress KeyH, mkPress KeyD, mkPress KeyI,
+           mkRelease KeyH, mkRelease KeyI, mkRelease KeyD]
+overlapOutput = tap KeyEsc <> tap KeyJ <> [mkPress KeyK] <>
+                tap KeyRightCtrl <> [mkRelease KeyK]
+
+data Mode = Plain | Profile | Soak deriving Eq
+
 main :: IO ()
 main = do
   args <- getArgs
-  (rounds, layers, mode, profile) <- case args of
-    [] -> pure (1000, 0, "quiet", False)
-    [n] | Just k <- readMaybe n, k > 0 -> pure (k, 0, "quiet", False)
-    ["profile",n,l,m] | Just k <- readMaybe n, k > 0, Just x <- readMaybe l, x >= 0 ->
-      pure (k, x, m, True)
-    _ -> fail "expected rounds or profile rounds extra-layers quiet|warn|debug"
-  (onInput, onOutput, report) <- if profile then probes rounds else pure (const (pure ()), const (pure ()), pure ())
-  result <- timeout 300000000 $ withLogger mode $ \logger -> runRIO logger $ do
+  (rounds, layers, logging, mode) <- case args of
+    [] -> pure (1000, 0, "quiet", Plain)
+    [n] | Just k <- readMaybe n, k > 0 -> pure (k, 0, "quiet", Plain)
+    [kind,n,l,m] | Just k <- readMaybe n, k > 0, Just x <- readMaybe l, x >= 0 ->
+      case kind of
+        "profile" -> pure (k, x, m, Profile)
+        "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
+        _ -> fail "expected profile or soak (soak rounds must be a multiple of 100)"
+    _ -> fail "expected rounds or profile|soak rounds extra-layers quiet|warn|debug"
+  (onInput, onOutput, report) <- if mode == Plain
+    then pure (const (pure ()), const (pure ()), pure ())
+    else probes rounds
+  result <- timeout 300000000 $ withLogger logging $ \logger -> runRIO logger $ do
     cfg <- either (throwString . show) joinConfigIO (parseTokens (config <> extraLayers layers))
     held <- newEmptyTMVarIO
     -- Buffered X must follow Escape. Wait for the actual hold action before
     -- releasing I, so the test never relies on a sleep to simulate a hold.
     let timed = [mkPress KeyH] <> tap KeyA <> [mkRelease KeyH] <> tap KeyI
         output = tap KeyEsc <> tap KeyX <> tap KeyRightCtrl
-        timers = min rounds 1000
-        stream chunk extra = concat (replicate rounds chunk) <>
-          concat (replicate timers extra) <> tap KeyF12
-    inputs <- newIORef (map record (stream typed timed))
-    outputs <- newIORef (stream expected output)
+        timers = if mode == Soak then rounds `div` 100 else min rounds 1000
+        stream chunk extra nested
+          | mode == Soak = concat (replicate timers (concat (replicate 100 chunk) <> extra <> nested)) <> tap KeyF12
+          | otherwise = concat (replicate rounds chunk) <> concat (replicate timers extra) <> tap KeyF12
+        keys = rounds * 10 + timers * (if mode == Soak then 6 else 3) + 1
+    inputs <- newIORef (map record (stream typed timed overlap))
+    outputs <- newIORef (stream expected output overlapOutput)
     count <- newIORef (0 :: Int)
     done <- newEmptyTMVarIO
     src <- mkKeySource (pure ()) pure $ \() -> do
@@ -105,7 +124,7 @@ main = do
     total <- either (const (throwString "loop exited early")) pure =<<
       race (runApp app) (atomically $ takeTMVar done)
     end <- liftIO getMonotonicTimeNSec
-    pure (rounds * 10 + timers * 3 + 1, total, fromIntegral (end-start) / 1e9 :: Double)
+    pure (keys, total, fromIntegral (end-start) / 1e9 :: Double)
   case result of
     Nothing -> fail "typing timed out"
     Just (keys, events, seconds) -> do
