@@ -29,11 +29,8 @@ import KMonad.Keyboard
 
 import Numeric (showHex)
 
-import Data.Tuple (swap)
-import qualified RIO.HashMap as M
-import qualified RIO.NonEmpty as NE (groupAllWith)
--- TODO: use `Data.Foldable1` instead when `base` >= 4.18.0.0
-import qualified Data.Foldable as NE (minimumBy, maximumBy)
+import qualified RIO.Vector.Boxed as V
+import qualified RIO.Vector.Boxed.Partial as V (accum)
 
 ----------------------------------------------------------------------------
 -- $err
@@ -103,11 +100,11 @@ _WinSwitch = iso to' from'
 
 -- | Lookup the corresponding 'Keycode' for this 'WinKeycode'
 fromWinKeycode :: WinKeycode -> Maybe Keycode
-fromWinKeycode = flip M.lookup winCodeToKeyCode
+fromWinKeycode c = join (winCodeToKeyCode V.!? fromIntegral c)
 
--- | Lookup the correspondig 'WinKeycode' for this 'Keycode'
+-- | Look up the corresponding 'WinKeycode' for this 'Keycode'.
 toWinKeycode :: Keycode -> Maybe WinKeycode
-toWinKeycode = flip M.lookup keyCodeToWinCode
+toWinKeycode c = join (keyCodeToWinCode V.!? fromEnum c)
 
 -- | Convert a 'KeyEvent' to a 'WinKeyEvent'
 --
@@ -116,6 +113,7 @@ toWinKeycode = flip M.lookup keyCodeToWinCode
 -- error-handling in until we are sure this is covered well. Once it lines up
 -- perfectly, this is essentially an Iso.
 toWinKeyEvent :: KeyEvent -> Either WinError WinKeyEvent
+{-# INLINE toWinKeyEvent #-}
 toWinKeyEvent e = case toWinKeycode $ e^.keycode of
   Just c  -> Right $ WinKeyEvent (e^.switch.from _WinSwitch, c)
   Nothing -> Left . NoWinKeycodeTo $ e^.keycode
@@ -124,6 +122,7 @@ toWinKeyEvent e = case toWinKeycode $ e^.keycode of
 --
 -- NOTE: Same limitations as 'toWinKeyEvent' apply
 fromWinKeyEvent :: WinKeyEvent -> Either WinError KeyEvent
+{-# INLINE fromWinKeyEvent #-}
 fromWinKeyEvent (WinKeyEvent (s, c)) = case fromWinKeycode c of
   Just c' -> Right $ mkKeyEvent (s^._WinSwitch) c'
   Nothing -> Left . NoWinKeycodeFrom $ c
@@ -134,18 +133,22 @@ fromWinKeyEvent (WinKeyEvent (s, c)) = case fromWinKeycode c of
 
 -- | Translate a virtual-key code from Windows into a suitable KMonad KeyCode
 --
--- FIXME: There are loads of missing correspondences, mostly for rare-keys. How
--- do these line up? Ideally this mapping would be total.
-winCodeToKeyCode :: M.HashMap WinKeycode Keycode
-winCodeToKeyCode = M.fromList $ NE.minimumBy (compare `on` snd) <$> NE.groupAllWith fst winCodeKeyCodeMapping
+-- Windows virtual keys occupy one byte, even though the event carries
+-- a DWORD. Prefer the lowest Keycode when several share a virtual key.
+winCodeToKeyCode :: V.Vector (Maybe Keycode)
+winCodeToKeyCode = V.accum prefer (V.replicate 256 Nothing)
+  [(fromIntegral code, k) | (code,k) <- winCodeKeyCodeMapping]
+  where prefer old k = Just (maybe k (min k) old)
 
 -- | Translate a KMonad KeyCode to the corresponding Windows virtual-key code
 --
 -- We cannot simply reverse the above map for the opposite direction, because
 -- there will be duplicates where more than one virtual-key code produces the
 -- same KMonad KeyCode. See https://github.com/kmonad/kmonad/issues/326
-keyCodeToWinCode :: M.HashMap Keycode WinKeycode
-keyCodeToWinCode = M.fromList $ swap . NE.maximumBy (compare `on` fst) <$> NE.groupAllWith snd winCodeKeyCodeMapping
+keyCodeToWinCode :: V.Vector (Maybe WinKeycode)
+keyCodeToWinCode = V.accum prefer (V.replicate (1 + fromEnum (maxBound :: Keycode)) Nothing)
+  [(fromEnum k, code) | (code,k) <- winCodeKeyCodeMapping]
+  where prefer old code = Just (maybe code (max code) old)
 
 -- | A table of which virtual-key code from Windows
 -- correspond to which KMonad KeyCode.

@@ -14,7 +14,8 @@ import Foreign.Storable
 import KMonad.Keyboard
 
 import qualified RIO.HashMap as M
-import RIO.List (sortOn)
+import qualified RIO.Vector.Boxed as V
+import qualified RIO.Vector.Boxed.Partial as V (accum)
 
 
 ----------------------------------------------------------------------------
@@ -42,10 +43,8 @@ type MacKeycode = (Word32, Word32) -- ^ Type alias for the Mac keycode
 
 -- | 'MacKeyEvent' is the C-representation of a a 'KeyEvent' for our Mac API.
 --
--- It contains a 'Word8' signifying whether the event was a Press (0)
--- or Release (1), and a 'Word32' (uint32_t) signifying the Mac
--- keycode (the upper 16 bits represent the IOKit usage page, and the
--- lower 16 bits represent the IOKit usage).
+-- It contains a 'Word64' for Press (1) or Release (0), followed by
+-- two 'Word32' fields for the IOKit usage page and usage.
 --
 -- NOTE: Mac and Linux keycodes do not line up. Internally we use Linux
 -- Keycodes for everything, we translate at the KeyIO stage (here).
@@ -80,13 +79,32 @@ toMacSwitch s = if s == Press then 1 else 0
 
 -- | Lookup the corresponding 'Keycode' for this 'MacKeycode'
 fromMacKeycode :: MacKeycode -> Maybe Keycode
-fromMacKeycode = flip M.lookup kcMap
+{-# INLINE fromMacKeycode #-}
+fromMacKeycode (7,u) = join (keyboardPage V.!? fromIntegral u)
+fromMacKeycode (12,u) = join (consumerPage V.!? fromIntegral u)
+fromMacKeycode code = M.lookup code kcMap
 
--- | Lookup the correspondig 'MacKeycode' for this 'Keycode'
+-- Only the keyboard and consumer pages have many bindings. Size each
+-- table from the configured usages, never from a device-supplied value.
+keyboardPage, consumerPage :: V.Vector (Maybe Keycode)
+keyboardPage = usagePage 7
+consumerPage = usagePage 12
+
+usagePage :: Word32 -> V.Vector (Maybe Keycode)
+usagePage page = V.accum (\_ k -> Just k) (V.replicate size Nothing) entries
+  where
+    entries = [(fromIntegral u, k) | ((p,u), k) <- kcMapRaw, p == page]
+    size = 1 + foldl' max 0 (map fst entries)
+
+-- | Look up the corresponding 'MacKeycode' for this 'Keycode'.
 toMacKeycode :: Keycode -> Maybe MacKeycode
-toMacKeycode = flip M.lookup revMap
-  -- We sort the reversed list, since some keycodes are duplicates (e.g.: KeyBackslash) and the later takes precedence
-  where revMap = M.fromList . sortOn (Down . snd) $ M.toList kcMap ^.. folded . swapped
+toMacKeycode k = join (revMap V.!? fromEnum k)
+
+-- Prefer the lowest HID pair when multiple usages map to one key.
+revMap :: V.Vector (Maybe MacKeycode)
+revMap = V.accum prefer (V.replicate (1 + fromEnum (maxBound :: Keycode)) Nothing)
+  [(fromEnum key, code) | (code,key) <- M.toList kcMap]
+  where prefer old code = Just (maybe code (min code) old)
 
 -- | Convert a 'KeyEvent' to a 'MacKeyEvent'
 --
@@ -95,6 +113,7 @@ toMacKeycode = flip M.lookup revMap
 -- error-handling in until we are sure this is covered well. Once it lines up
 -- perfectly, this is essentially an Iso.
 toMacKeyEvent :: KeyEvent -> Either MacError MacKeyEvent
+{-# INLINE toMacKeyEvent #-}
 toMacKeyEvent e = case toMacKeycode $ e^.keycode of
   Just c  -> Right $ MacKeyEvent (toMacSwitch (e^.switch), c)
   Nothing -> Left . NoMacKeycodeTo $ e^.keycode
@@ -103,6 +122,7 @@ toMacKeyEvent e = case toMacKeycode $ e^.keycode of
 --
 -- NOTE: Same limitations as 'toMacKeyEvent' apply
 fromMacKeyEvent :: MacKeyEvent -> Maybe (Either [MacError] KeyEvent)
+{-# INLINE fromMacKeyEvent #-}
 fromMacKeyEvent (MacKeyEvent (s, (p, u)))
   | p == 7 && u <= 0x3    = Nothing
   | p == 7 && u >= 0xFFFF = Nothing
