@@ -33,6 +33,59 @@ pipeline checkPipeline = do
 
 spec :: Spec
 spec = do
+  it "restores the replay head when a transaction rolls back" $
+    pipeline $ \input d _ s -> do
+      atomically $ putTMVar input (mkPress KeyC)
+      D.rerun d [mkPress KeyA,mkRelease KeyA]
+      case S.pull s :: EventSrc App of
+        EventSrc{tryESrc} -> atomically $
+          catchSTM (tryESrc >> throwSTM Ready) (\Ready -> pure ())
+      firstEvent <- pullESrc (S.pull s)
+      D.rerun d [mkPress KeyB]
+      rest <- replicateM 3 (pullESrc (S.pull s))
+      liftIO $ (firstEvent:rest) `shouldBe`
+        [mkPress KeyA,mkRelease KeyA,mkPress KeyB,mkPress KeyC]
+
+  it "can complete a waiting pull with replay alone" $
+    pipeline $ \_ d _ s -> do
+      (actual, ()) <- concurrently (pullESrc (S.pull s)) (D.rerun d [mkRelease KeyB])
+      liftIO $ actual `shouldBe` mkRelease KeyB
+
+  it "does not run upstream post-processing for a replayed key" $ do
+    calls <- newIORef (0 :: Int)
+    let source = EventSrc (pure ()) $ \() -> modifyIORef' calls (+1) $> Just (mkPress KeyA)
+    runRIO (mempty :: LogFunc) $ runContT (D.mkDispatch source) $ \d -> do
+      D.rerun d [mkRelease KeyB]
+      actual <- replicateM 2 (pullESrc (D.pull d))
+      liftIO $ actual `shouldBe` [mkRelease KeyB,mkPress KeyA]
+    readIORef calls `shouldReturn` 1
+
+  it "renews one hook per event without losing the remaining replay batch" $
+    pipeline $ \_ d h s -> do
+      seen <- newIORef []
+      let renew = H.register h $ Hook Nothing $ \t -> do
+            modifyIORef' seen (_event t :)
+            if isPress (_event t) then renew $> Catch else pure NoCatch
+          events = replicate 100 (mkPress KeyB) <> [mkRelease KeyA]
+      renew
+      D.rerun d (events <> [mkRelease KeyB])
+      outputs <- replicateM 2 (pullESrc (S.pull s))
+      actual <- readIORef seen
+      liftIO $ do
+        reverse actual `shouldBe` events
+        outputs `shouldBe` [mkRelease KeyA,mkRelease KeyB]
+
+  it "services ready timers, replay, and upstream input in that order" $
+    pipeline $ \input d h s -> do
+      H.register h (Hook (Just (Timeout 1 (pure ()))) (const (pure Catch)))
+      case S.pull s :: EventSrc App of
+        EventSrc{tryESrc} -> atomically $
+          catchSTM (tryESrc >> throwSTM Ready) (\Ready -> pure ())
+      D.rerun d [mkPress KeyB]
+      atomically $ putTMVar input (mkPress KeyC)
+      results <- replicateM 3 (step (S.pull s))
+      liftIO $ results `shouldBe` [Nothing, Just (mkPress KeyB), Just (mkPress KeyC)]
+
   it "drains replay batches before ready input, preserving order and duplicates" $
     property $ \batches -> pipeline $ \input d _ s -> do
       let events = map (map (\down -> if down then mkPress KeyA else mkRelease KeyA)) batches

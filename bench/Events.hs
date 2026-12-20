@@ -20,6 +20,7 @@ import qualified KMonad.Model.Action as Action
 import KMonad.Model.Button (emitB, tapAction)
 import KMonad.Model.BEnv (initBEnv, runBEnv)
 import KMonad.Model.EventSrc
+import qualified KMonad.Model.Dispatch as D
 import qualified KMonad.Model.Hooks as H
 import qualified KMonad.Model.Keymap as K
 import KMonad.Prelude
@@ -146,7 +147,32 @@ main = do
       replicateM_ 20000 $ do
         g <- readIORef input
         void $ evaluate (G.around 0 g)
-    hooks <- H.mkHooks (EventSrc (pure ()) (const (pure (Just (mkPress KeyA)))))
+    let ready = EventSrc (pure ()) (const (pure (Just (mkPress KeyA))))
+    dispatch <- D.mkDispatch ready
+    let takeExpected expected = do
+          actual <- pullESrc (D.pull dispatch)
+          unless (actual == expected) $ throwString "incorrect dispatch order"
+    run "dispatch" (takeExpected (mkPress KeyA))
+    run "inject" $ do
+      D.rerun dispatch [mkRelease KeyB]
+      takeExpected (mkRelease KeyB)
+    when (null args || "replay" `elem` args) $ lift $ do
+      let batch = concatMap (\k -> [mkPress k, mkRelease k]) (take 16 [KeyA ..])
+      replicateM_ 16000 $ do
+        D.rerun dispatch batch
+        mapM_ takeExpected batch
+    hooks <- H.mkHooks ready
+    when (null args || "renew" `elem` args) $ lift $ do
+      calls <- newIORef (0 :: Int)
+      let renew = H.register hooks $ Hook Nothing $ \_ -> do
+            modifyIORef' calls (+1)
+            n <- readIORef calls
+            when (n < 500000) renew
+            pure NoCatch
+      renew
+      replicateM_ 500000 (pullESrc (H.pull hooks))
+      n <- readIORef calls
+      unless (n == 500000) $ throwString "lost a renewed hook"
     run "hooks" (pullESrc (H.pull hooks))
     run "active" $ do
       replicateM_ 4 $ H.register hooks (Hook Nothing (const (pure NoCatch)))
