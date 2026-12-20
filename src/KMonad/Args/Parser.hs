@@ -277,7 +277,14 @@ buttonP :: Parser DefButton
 buttonP = buttonP' False
 
 buttonP' :: Bool -> Parser DefButton
-buttonP' toplevel = mkTokenP' toplevel keywordButtons <|> choice noKeywordButtons <?> "button"
+buttonP' toplevel = composeFirst id (mkTokenP' toplevel keywordButtons <|> choice noKeywordButtons) <?> "button"
+
+-- Only compose characters start with non-ASCII input. Keep the full
+-- alternatives on failure so malformed tokens retain their diagnostics.
+composeFirst :: (DefButton -> a) -> Parser a -> Parser a
+composeFirst wrap ordinary = getInput >>= \input -> case T.uncons input of
+  Just (c, _) | not (isAscii c) -> (wrap . KComposeSeq <$> composeSeqP) <|> ordinary
+  _ -> ordinary
 
 -- | Parsers for buttons that have a keyword at the start; the format is
 -- @(keyword, how to parse the token)@
@@ -420,7 +427,7 @@ deflayerP :: Parser DefLayer
 deflayerP = DefLayer <$> word <*> many layerSettingP
 
 layerSettingP :: Parser DefLayerSetting
-layerSettingP =
+layerSettingP = composeFirst LButton $
   choice
     [ LSrcName   <$> optargP "source" word
     , LImplArnd  <$> optargP "implicit-around" implArndP

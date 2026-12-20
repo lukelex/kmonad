@@ -22,6 +22,16 @@ spec = describe "compose-sequences" $ do
       Right [KDefLayer (DefLayer "base" (map LButton [copyright, KEmit KeyA, copyright]))]
   it "rejects a compose character attached to another token" $
     parseTokens "(deflayer base ©a)" `shouldSatisfy` isLeft
+  it "skips mixed comments and Unicode whitespace around compose and macro tokens" $
+    parseTokens " \t;; start\n(deflayer base\x2003© #|block|# ;; line\n #(a ©) #|end|#)"
+      `shouldBe` Right [KDefLayer (DefLayer "base"
+        [LButton copyright, LButton (KTapMacro [KEmit KeyA, copyright] Nothing)])]
+  it "rejects unterminated comments after a compose character" $
+    parseTokens "(deflayer base © #|missing)" `shouldSatisfy` isLeft
+  it "keeps standalone semicolon and hash bindings" $
+    parseTokens "(deflayer base ; #)" `shouldBe`
+      Right [KDefLayer (DefLayer "base"
+        [LButton (KEmit KeySemicolon), LButton (KAroundImplicit (KEmit KeyLeftShift) (KEmit Key3))])]
  where
   copyright = KComposeSeq [KEmit KeyO, KEmit KeyC]
   noDuplicates = describe "No duplicate compose sequence definitions" $ do

@@ -17,6 +17,8 @@ module KMonad.Parsing
 where
 
 import KMonad.Prelude
+import Data.Char (isSpace)
+import qualified RIO.Text as T
 
 import Text.Megaparsec hiding (ParseError)
 import Text.Megaparsec.Char
@@ -48,9 +50,16 @@ hsc = X.space space1 empty empty
 hlex :: Parser a -> Parser a
 hlex = X.lexeme hsc
 
--- | Full space consumption
+-- | Consume ordinary whitespace in one pass. Only enter the comment parser
+-- when the next character can start a line or block comment.
 sc :: Parser ()
-sc = X.space space1 (X.skipLineComment  ";;") (X.skipBlockComment "#|" "|#")
+sc = do
+  void $ takeWhileP Nothing isSpace
+  input <- getInput
+  case T.uncons input of
+    Just (c, _) | c == ';' || c == '#' ->
+      X.space space1 (X.skipLineComment ";;") (X.skipBlockComment "#|" "|#")
+    _ -> pure ()
 
 -- | Full space lexeme
 lex :: Parser a -> Parser a
