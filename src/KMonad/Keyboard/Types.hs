@@ -43,7 +43,8 @@ mkKeyEvent = KeyEvent
 
 -- | A 'Display' instance for 'KeyEvent's that prints them out nicely.
 instance Display KeyEvent where
-  textDisplay a = tshow (a^.switch) <> " " <> textDisplay (a^.keycode)
+  textDisplay (KeyEvent Press c) = "Press " <> textDisplay c
+  textDisplay (KeyEvent Release c) = "Release " <> textDisplay c
 
 -- | An 'Ord' instance, where Press > Release, and otherwise we 'Ord' on the
 -- 'Keycode'

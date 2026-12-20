@@ -28,6 +28,7 @@ import qualified KMonad.Util.MultiMap     as Q
 import qualified RIO.HashSet       as S
 import qualified RIO.Text          as T
 import qualified RIO.Text.Partial  as T (head)
+import qualified RIO.Vector.Boxed  as V
 
 import Data.Hashable (Hashable(..))
 
@@ -832,13 +833,20 @@ instance Hashable Keycode where
   hashWithSalt s = hashWithSalt s . fromEnum
 
 instance Display Keycode where
-  textDisplay c = (\t -> "<" <> t <> ">") . fromMaybe (tshow c)
-    $ minimumByOf (_Just . folded) cmpName (keyNames ^. at c)
-    where cmpName a b =
-            -- Prefer the shortest, and if equal, lowercased version
-            case compare (T.length a) (T.length b) of
-              EQ -> compare (T.head b) (T.head a)
-              o  -> o
+  textDisplay c = fromMaybe (formatKeycode c) (keyLabels V.!? fromEnum c)
+
+-- The boxed entries are lazy: format each key only when it is logged.
+keyLabels :: V.Vector Text
+keyLabels = V.fromList (map formatKeycode [minBound .. maxBound])
+
+formatKeycode :: Keycode -> Text
+formatKeycode c = "<" <> fromMaybe (tshow c) name <> ">"
+  where
+    name = minimumByOf (_Just . folded) cmpName (keyNames ^. at c)
+    -- Prefer the shortest, and if equal, lowercased version
+    cmpName a b = case compare (T.length a) (T.length b) of
+      EQ -> compare (T.head b) (T.head a)
+      o  -> o
 
 --------------------------------------------------------------------------------
 -- $sets
