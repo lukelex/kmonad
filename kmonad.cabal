@@ -192,6 +192,7 @@ test-suite spec
       base >= 4.12 && < 5
     , kmonad
     , hspec
+    , mtl
     , QuickCheck
     , rio
   if os(linux)
@@ -204,6 +205,8 @@ test-suite spec
       KMonad.KeycodeSpec
       KMonad.LayerSpec
       KMonad.LinuxEventSpec
+      KMonad.PipelineSpec
+      KMonad.ButtonSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*
