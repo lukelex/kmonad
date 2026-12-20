@@ -63,7 +63,7 @@ mkSluice = lift . mkSluice'
 -- | Increase the block-count by 1
 block :: HasLogFunc e => Sluice -> RIO e ()
 block s = do
-  modifyIORef (s^.blocked) (+1)
+  modifyIORef' (s^.blocked) (+1)
   readIORef (s^.blocked) >>= \n ->
     logDebug $ "Block level set to: " <> display n
 
@@ -84,11 +84,12 @@ unblock s = do
     0 -> do
       es <- readIORef (s^.blockBuf)
       writeIORef (s^.blockBuf) []
+      let events = reverse es
       logDebug $ "Unblocking input stream, " <>
         if null es
         then "no stored events"
-        else "rerunning:\n" <> (display . unlines . map textDisplay $ reverse es)
-      pure $ reverse es
+        else "rerunning:\n" <> (display . unlines . map textDisplay $ events)
+      pure events
     n -> do
       logDebug $ "Block level set to: " <> display n
       pure []

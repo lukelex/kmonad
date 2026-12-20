@@ -109,7 +109,7 @@ register hs h = do
   -- Insert an entry into the store
   tag <- liftIO newUnique
   e   <- Entry <$> liftIO getSystemTime <*> ioHook h
-  atomically $ modifyTVar (hs^.hooks) (M.insert tag e)
+  atomically $ modifyTVar' (hs^.hooks) (M.insert tag e)
   -- If the hook has a timeout, start a thread that will signal timeout
   case h^.hTimeout of
     Nothing -> logDebug $ "Registering untimed hook: " <> display (hashUnique tag)
@@ -129,7 +129,7 @@ runTimeout hs tag = do
   e <- atomically $ do
     m <- readTVar $ hs^.hooks
     let v = M.lookup tag m
-    when (isJust v) $ modifyTVar (hs^.hooks) (M.delete tag)
+    when (isJust v) $ modifyTVar' (hs^.hooks) (M.delete tag)
     pure v
   case e of
     Nothing ->
@@ -158,12 +158,19 @@ runHooks :: (HasLogFunc e)
   -> RIO e (Maybe KeyEvent)
 runHooks hs e = do
   logDebug $ "Running hooks for event: " <> display e
-  m   <- atomically $ swapTVar (hs^.hooks) M.empty
-  now <- liftIO getSystemTime
-  foldMapM (runEntry now e) (M.toList m) >>= \case
-    Catch   -> pure Nothing
-    NoCatch -> pure $ Just e
-  <* logDebug "Done running Hooks"
+  m <- atomically $ do
+    current <- readTVar (hs^.hooks)
+    unless (M.null current) $ writeTVar (hs^.hooks) M.empty
+    pure current
+  result <- if M.null m
+    then pure NoCatch
+    else do
+      now <- liftIO getSystemTime
+      foldMapM (runEntry now e) (M.toList m)
+  logDebug "Done running Hooks"
+  pure $ case result of
+    Catch   -> Nothing
+    NoCatch -> Just e
 
 
 --------------------------------------------------------------------------------

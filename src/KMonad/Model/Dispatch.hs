@@ -101,4 +101,5 @@ pull d@Dispatch{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
 
 -- | Add a list of elements to be rerun.
 rerun :: (HasLogFunc e) => Dispatch -> [KeyEvent] -> RIO e ()
-rerun d es = atomically $ modifyTVar (d^.rerunBuf) (>< Seq.fromList es)
+rerun _ [] = pure ()
+rerun d es = atomically $ modifyTVar' (d^.rerunBuf) (>< Seq.fromList es)
