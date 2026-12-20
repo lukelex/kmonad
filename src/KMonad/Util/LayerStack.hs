@@ -102,9 +102,8 @@ mkLayerStack :: (Foldable t1, Foldable t2, CanKey k, CanKey l)
 mkLayerStack nestMaps = let
   -- Create a HashMap l (Layer k a) from the list-likes
   hms = M.fromList . map (over _2 mkLayer) $ toList nestMaps
---   -- Create a HashMap (l, k) a from `hms`
+  -- Flatten the bindings while retaining names of empty layers separately.
   its = M.fromList $ hms ^@.. ifolded <.> (to unLayer . ifolded)
---   -- Create a HashSet of keys from `its`
   kys = S.fromList . M.keys $ hms
   in LayerStack [] kys its
 

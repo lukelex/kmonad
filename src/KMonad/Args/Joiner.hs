@@ -353,6 +353,8 @@ joinButton ns als =
   let ret    = pure . Just
       go     = unnest . joinButton ns als
       jst    = fmap Just
+      binary f a b = jst $ f <$> go a <*> go b
+      timed f ms t h mtb = jst $ f (fi ms) <$> go t <*> go h <*> traverse go mtb
       inLayer t b
         | S.member t ns = ret b
         | otherwise = throwError $ MissingLayer t
@@ -380,26 +382,23 @@ joinButton ns als =
                              csd' <- for csd $ go . KPause . fi
                              jst $ tapMacro . (c:) . maybe id (:) csd' <$> isps bs csd
     KTapMacro bs mbD   -> jst $ tapMacro           <$> isps bs mbD
-    KBeforeAfterNext b a -> jst $ beforeAfterNext <$> go b <*> go a
+    KBeforeAfterNext b a -> binary beforeAfterNext b a
     KTapMacroRelease bs mbD ->
       jst $ tapMacroRelease           <$> isps bs mbD
-    KAround o i        -> jst $ around             <$> go o <*> go i
-    KTapNext t h       -> jst $ tapNext            <$> go t <*> go h
-    KTapHold s t h     -> jst $ tapHold (fi s)     <$> go t <*> go h
-    KTapHoldNext s t h mtb
-      -> jst $ tapHoldNext (fi s) <$> go t <*> go h <*> traverse go mtb
-    KTapNextRelease t h -> jst $ tapNextRelease    <$> go t <*> go h
-    KTapHoldNextRelease ms t h mtb
-      -> jst $ tapHoldNextRelease (fi ms) <$> go t <*> go h <*> traverse go mtb
-    KTapNextPress t h  -> jst $ tapNextPress       <$> go t <*> go h
-    KTapHoldNextPress ms t h mtb
-      -> jst $ tapHoldNextPress (fi ms) <$> go t <*> go h <*> traverse go mtb
-    KAroundOnly o i    -> jst $ aroundOnly         <$> go o <*> go i
-    KAroundWhenAlone o i -> jst $ aroundWhenAlone  <$> go o <*> go i
+    KAround o i        -> binary around o i
+    KTapNext t h       -> binary tapNext t h
+    KTapHold s t h     -> binary (tapHold (fi s)) t h
+    KTapHoldNext s t h mtb -> timed tapHoldNext s t h mtb
+    KTapNextRelease t h -> binary tapNextRelease t h
+    KTapHoldNextRelease ms t h mtb -> timed tapHoldNextRelease ms t h mtb
+    KTapNextPress t h  -> binary tapNextPress t h
+    KTapHoldNextPress ms t h mtb -> timed tapHoldNextPress ms t h mtb
+    KAroundOnly o i    -> binary aroundOnly o i
+    KAroundWhenAlone o i -> binary aroundWhenAlone o i
     KAroundImplicit o i  -> joinButton ns als =<< fromImplArnd o i =<< view implArnd
     KAroundNext b      -> jst $ aroundNext         <$> go b
     KAroundNextSingle b -> jst $ aroundNextSingle <$> go b
-    KAroundNextTimeout ms b t -> jst $ aroundNextTimeout (fi ms) <$> go b <*> go t
+    KAroundNextTimeout ms b t -> binary (aroundNextTimeout (fi ms)) b t
     KPause ms          -> jst . pure $ onPress (pause ms)
     KMultiTap bs d     -> jst $ multiTap <$> go d <*> mapM f bs
       where f (ms, b) = (fi ms,) <$> go b
@@ -461,8 +460,8 @@ joinLayer ::
   -> J (Text, [(Keycode, Button)]) -- ^ The resulting tuple
 joinLayer als ns srcs l@(DefLayer n settings) = do
   let bs = settings ^.. each . _LButton
-  assocSrc <- getAssocSrc l
-  implAround <- getImplAround l
+  assocSrc <- optionalLayerSetting l "source" _LSrcName
+  implAround <- optionalLayerSetting l "implicit-around" _LImplArnd
 
   src <- case M.lookup assocSrc srcs of
     Just src -> pure src
@@ -473,30 +472,17 @@ joinLayer als ns srcs l@(DefLayer n settings) = do
 
   -- Join each button and add it (filtering out KTrans)
   let
-    f acc (Nothing, b) = joinButton ns als b $> acc
-    f acc (Just kc, b) = joinButton ns als b >>= \case
-      Nothing -> pure acc
-      Just b' -> pure $ (kc, b') : acc
+    f acc (key, b) = do
+      joined <- joinButton ns als b
+      pure $ case (key, joined) of
+        (Just kc, Just b') -> (kc, b') : acc
+        _ -> acc
   maybe id (local . set implArnd) implAround $
     (n,) <$> foldM f [] (zip src bs)
 
-getAssocSrc :: DefLayer -> J (Maybe Text)
-getAssocSrc (DefLayer n settings) = case onlyOne (settings ^.. each . _LSrcName) of
-  Right x        -> pure $ Just x
-  Left None      -> pure Nothing
-  Left Duplicate -> throwError $ DuplicateLayerSetting n "source"
-
-getImplAround :: DefLayer -> J (Maybe ImplArnd)
-getImplAround (DefLayer n settings) = case onlyOne (settings ^.. each . _LImplArnd) of
-  Right x        -> pure $ Just x
-  Left None      -> pure Nothing
-  Left Duplicate -> throwError $ DuplicateLayerSetting n "implicit-around"
-
---------------------------------------------------------------------------------
--- $test
-
--- fname :: String
--- fname = "/home/david/prj/hask/kmonad/doc/example.kbd"
-
--- test :: IO (J DefCfg)
--- test = runRIO () . fmap joinConfig $ loadTokens fname
+optionalLayerSetting :: DefLayer -> Text -> Prism' DefLayerSetting a -> J (Maybe a)
+optionalLayerSetting (DefLayer n settings) name setting =
+  case onlyOne (extract setting settings) of
+    Right x        -> pure $ Just x
+    Left None      -> pure Nothing
+    Left Duplicate -> throwError $ DuplicateLayerSetting n name
