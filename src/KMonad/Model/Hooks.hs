@@ -164,8 +164,8 @@ runTimeout hs tag = do
 -- how this updates the 'Hooks' environment.
 
 -- | Run the function stored in a Hook on the event and the elapsed time
-runEntry :: HasLogFunc e => SystemTime -> KeyEvent -> (Unique, Entry) -> RIO e Catch
-runEntry t e (k, v) = do
+runEntry :: HasLogFunc e => SystemTime -> KeyEvent -> Unique -> Entry -> RIO e Catch
+runEntry t e k v = do
   logDebug $ "Hook " <> display (hashUnique k) <> ":"
   liftIO $ (v^.keyH) $ Trigger ((v^.time) `tDiff` t) e
 
@@ -184,7 +184,9 @@ runHooks hs e = do
     then pure NoCatch
     else do
       now <- liftIO getSystemTime
-      foldMapM (runEntry now e) (M.toList m)
+      -- Sequence every callback in map traversal order, even after a Catch.
+      let step k v rest = liftA2 (<>) (runEntry now e k v) rest
+      M.foldrWithKey step (pure NoCatch) m
   logDebug "Done running Hooks"
   pure $ case result of
     Catch   -> Nothing
