@@ -217,7 +217,9 @@ pull :: (HasLogFunc e)
 {-# INLINE pull #-}
 pull h@Hooks{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { -- Handle any timer event first, and then try to read from the source
-    tryESrc = (Left <$> takeTMVar (h^.injectTmr)) `orElse` (Right <$> tryESrc)
+    tryESrc = tryTakeTMVar (h^.injectTmr) >>= \case
+      Just tag -> pure (Left tag)
+      Nothing -> Right <$> tryESrc
 
   -- Keep taking and cancelling timers until we encounter a key event, then run
   -- the hooks on that event.

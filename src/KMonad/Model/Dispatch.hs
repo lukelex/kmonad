@@ -45,8 +45,7 @@ import KMonad.Prelude
 import KMonad.Keyboard
 import KMonad.Model.EventSrc
 
-import RIO.Seq (Seq(..), (><))
-import qualified RIO.Seq  as Seq
+import qualified RIO.Seq as Seq
 import qualified RIO.Text as T
 
 --------------------------------------------------------------------------------
@@ -58,15 +57,15 @@ import qualified RIO.Text as T
 -- | The 'Dispatch' environment
 data Dispatch = Dispatch
   { eventSrc  :: EventSrc IO            -- ^ How to read 1 event
-  , _rerunBuf :: TVar (Seq KeyEvent)    -- ^ Buffer for rerunning events
+  , _rerunBuf :: TVar [KeyEvent] -- ^ Current replay batch
+  , _pending :: TVar (Seq.Seq [KeyEvent]) -- ^ Later nonempty batches, oldest first
   }
 makeLenses ''Dispatch
 
 -- | Create a new 'Dispatch' environment
 mkDispatch' :: MonadUnliftIO m => EventSrc m -> m Dispatch
-mkDispatch' s = withRunInIO $ \u -> do
-  rrb <- newTVarIO Seq.empty
-  pure $ Dispatch (unliftESrc u s) rrb
+mkDispatch' s = withRunInIO $ \u ->
+  Dispatch (unliftESrc u s) <$> newTVarIO [] <*> newTVarIO Seq.empty
 
 -- | Create a new 'Dispatch' environment in a 'ContT' environment
 mkDispatch :: MonadUnliftIO m => EventSrc m -> ContT r m Dispatch
@@ -84,7 +83,20 @@ mkDispatch = lift . mkDispatch'
 pull :: (HasLogFunc e) => Dispatch -> EventSrc (RIO e)
 {-# INLINE pull #-}
 pull d@Dispatch{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
-  { tryESrc = (Left <$> popRerun) `orElse` (Right <$> tryESrc)
+  { -- If upstream retries, STM still watches the buffer for new replay.
+    tryESrc = readTVar (d^.rerunBuf) >>= \case
+      [] -> Right <$> tryESrc
+      [e] -> do
+        -- Promote the next batch atomically so an empty front means no replay.
+        readTVar (d^.pending) >>= \case
+          Seq.Empty -> writeTVar (d^.rerunBuf) []
+          next Seq.:<| more -> do
+            writeTVar (d^.pending) more
+            writeTVar (d^.rerunBuf) next
+        pure (Left e)
+      e : rest -> do
+        writeTVar (d^.rerunBuf) rest
+        pure (Left e)
   , postESrc = \case
     Left e -> do
       logDebug $ "\n" <> display (T.replicate 80 "-")
@@ -92,15 +104,10 @@ pull d@Dispatch{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
       pure $ Just e
     Right e -> liftIO $ postESrc e
   }
-  where
-    -- Pop the head off the rerun-buffer (or 'retrySTM' if empty)
-    popRerun = readTVar (d^.rerunBuf) >>= \case
-      Seq.Empty -> retrySTM
-      (e :<| b) -> do
-        writeTVar (d^.rerunBuf) b
-        pure e
 
 -- | Add a list of elements to be rerun.
 rerun :: (HasLogFunc e) => Dispatch -> [KeyEvent] -> RIO e ()
 rerun _ [] = pure ()
-rerun d es = atomically $ modifyTVar' (d^.rerunBuf) (>< Seq.fromList es)
+rerun d es = atomically $ readTVar (d^.rerunBuf) >>= \case
+  [] -> writeTVar (d^.rerunBuf) es
+  _ -> modifyTVar' (d^.pending) (Seq.|> es)
