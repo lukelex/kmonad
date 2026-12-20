@@ -81,32 +81,39 @@ debugReport h hdr = do
   ls <- readIORef (h^.baseL)
   logDebug $ hdr <> "\n" <> ub <> "Base-layer: " <> display ls <> "\n"
 
--- | Perform operations on the layer-stack
+data LayerChange
+  = Pushed LayerTag (LMap Button)
+  | Popped LayerTag (LMap Button)
+  | SetBase LayerTag
+
+applyLayerOp :: LayerOp -> LMap Button -> Either (Ls.LayerStackError LayerTag) LayerChange
+applyLayerOp operation layers = case operation of
+  PushLayer n -> Pushed n <$> Ls.pushLayer n layers
+  PopLayer n -> Popped n <$> Ls.popLayer n layers
+  SetBaseLayer n
+    | S.member n (layers^.Ls.maps) -> Right (SetBase n)
+    | otherwise -> Left (Ls.LayerDoesNotExist n)
+
+-- | Popping an inactive layer is a logged no-op; unknown layers are errors.
 layerOp :: (HasLogFunc e)
   => Keymap -- ^ The 'Keymap' environment
   -> LayerOp      -- ^ The 'LayerOp' to perform
   -> RIO e ()     -- ^ The resulting action
-layerOp h o = let km = h^.stack in case o of
-  (PushLayer n) -> do
-    (readIORef km <&> Ls.pushLayer n) >>= \case
-      Left e   -> throwIO e
-      Right m' -> writeIORef km m'
-    debugReport h $ "Pushed layer to stack: " <> display n
-
-  (PopLayer n) -> do
-    (readIORef km <&> Ls.popLayer n) >>= \case
-      Left (Ls.LayerNotOnStack _) -> do
-        debugReport h $ "WARNING: Tried popping layer that was not on stack " <> display n
-      Left e                      -> throwIO e
-      Right m'                    -> do
-        writeIORef km m'
-        debugReport h $ "Popped layer from stack: " <> display n
-
-  (SetBaseLayer n) -> do
-    (readIORef km <&> (view Ls.maps >>> S.member n)) >>= \case
-      True  -> writeIORef (h^.baseL) n
-      False -> throwIO $ Ls.LayerDoesNotExist n
-    debugReport h $ "Set base layer to: " <> display n
+layerOp h operation = do
+  layers <- readIORef (h^.stack)
+  case applyLayerOp operation layers of
+    Left (Ls.LayerNotOnStack n) ->
+      debugReport h $ "WARNING: Tried popping layer that was not on stack " <> display n
+    Left e -> throwIO e
+    Right (Pushed n updated) -> do
+      writeIORef (h^.stack) updated
+      debugReport h $ "Pushed layer to stack: " <> display n
+    Right (Popped n updated) -> do
+      writeIORef (h^.stack) updated
+      debugReport h $ "Popped layer from stack: " <> display n
+    Right (SetBase n) -> do
+      writeIORef (h^.baseL) n
+      debugReport h $ "Set base layer to: " <> display n
 
 
 --------------------------------------------------------------------------------
