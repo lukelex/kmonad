@@ -99,13 +99,14 @@ makeLenses ''LayerStack
 mkLayerStack :: (Foldable t1, Foldable t2, CanKey k, CanKey l)
   => t1 (l, t2 (k, a)) -- ^ The /alist/ of /alists/ describing the mapping
   -> LayerStack l k a
-mkLayerStack nestMaps = let
-  -- Create a HashMap l (Layer k a) from the list-likes
-  hms = M.fromList . map (over _2 mkLayer) $ toList nestMaps
-  -- Flatten the bindings while retaining names of empty layers separately.
-  its = M.fromList $ hms ^@.. ifolded <.> (to unLayer . ifolded)
-  kys = S.fromList . M.keys $ hms
-  in LayerStack [] kys its
+mkLayerStack nestMaps = LayerStack [] names bindings
+  where
+    -- Resolve repeated layer names before flattening: a later layer replaces
+    -- the entire earlier layer, even when the replacement is empty.
+    layers = M.fromList (toList nestMaps)
+    names = S.fromList (M.keys layers)
+    bindings = M.fromList (M.foldrWithKey addLayer [] layers)
+    addLayer n pairs rest = foldr (\(k,v) xs -> ((n,k),v) : xs) rest pairs
 
 --------------------------------------------------------------------------------
 -- $ops
