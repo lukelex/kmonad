@@ -82,6 +82,7 @@ mkDispatch = lift . mkDispatch'
 -- 2. A new item read from the OS
 -- 3. Pausing until either 1. or 2. triggers
 pull :: (HasLogFunc e) => Dispatch -> EventSrc (RIO e)
+{-# INLINE pull #-}
 pull d@Dispatch{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { tryESrc = (Left <$> popRerun) `orElse` (Right <$> tryESrc)
   , postESrc = \case

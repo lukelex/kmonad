@@ -167,14 +167,16 @@ pressMapped b = runBEnv b Press >>= \case
 -- 1. Pull from the pull-chain until an unhandled event reaches us.
 -- 2. If that event is a 'Press' we use our keymap to trigger an action.
 loop :: RIO AppEnv ()
-loop = forever $ view sluice >>= pullESrc . Sl.pull >>= \case
-  e | e^.switch == Press -> pressKey $ e^.keycode
-    | e^.switch == Release -> do
-      view keymap >>= flip Km.lookupKey (e^.keycode) >>= \case
+loop = do
+  source <- Sl.pull <$> view sluice
+  forever $ do
+    e <- pullESrc source
+    case e^.switch of
+      Press -> pressKey $ e^.keycode
+      Release -> view keymap >>= flip Km.lookupKey (e^.keycode) >>= \case
         Nothing -> pure () -- happens frequently with `fallthrough false`
-        -- Not perfect, since a layer change might have happened but better than nothing
+        -- A layer change may have changed the binding since the press.
         Just _ -> logWarn "Unhandled release of mapped key"
-  _                      -> pure ()
 
 -- | Run KMonad using the provided configuration
 startApp :: HasLogFunc e => AppCfg -> RIO e ()

@@ -95,6 +95,7 @@ unblock s = do
 -- | Try to read from the Sluice, if we are blocked, store the event internally
 -- and return Nothing. If we are unblocked, return Just the KeyEvent.
 pull :: HasLogFunc e => Sluice -> EventSrc (RIO e)
+{-# INLINE pull #-}
 pull s@Sluice{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { tryESrc = tryESrc
   , postESrc = liftIO . postESrc >=> maybe (pure Nothing) step
