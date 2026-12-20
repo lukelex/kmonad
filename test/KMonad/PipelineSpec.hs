@@ -42,6 +42,24 @@ spec = do
       actual <- replicateM (1 + length (concat events)) (pullESrc (S.pull s))
       liftIO $ actual `shouldBe` (concat events <> [end])
 
+  it "drains nested blocks in FIFO order and starts the next block empty" $
+    property $ \batches -> pipeline $ \_ d _ s -> do
+      let groups = map (map (\down -> if down then mkPress KeyA else mkRelease KeyA)) batches
+      S.block s
+      forM_ groups $ \events -> do
+        S.block s
+        D.rerun d events
+        buffered <- replicateM (length events) (step (S.pull s))
+        liftIO $ buffered `shouldBe` replicate (length events) Nothing
+      partial <- replicateM (length groups) (S.unblock s)
+      drained <- S.unblock s
+      S.block s
+      next <- S.unblock s
+      liftIO $ do
+        partial `shouldBe` replicate (length groups) []
+        drained `shouldBe` concat groups
+        next `shouldBe` []
+
   it "replays buffered events exactly once after the last unblock" $
     pipeline $ \input d _ s -> do
       let events = [mkPress KeyA, mkRelease KeyA, mkPress KeyA]

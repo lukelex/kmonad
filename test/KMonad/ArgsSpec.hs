@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 module KMonad.ArgsSpec (spec) where
 
 import KMonad.Args.Joiner (joinConfigIO)
@@ -9,6 +8,7 @@ import qualified KMonad.Util.LayerStack as L
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types
 import KMonad.Prelude
+import KMonad.Test.Config
 
 import Test.Hspec
 
@@ -19,19 +19,7 @@ spec = do
       `shouldBe` Right [KDefCfg [SIToken (KIOKitRegistryID 42)]]
 
   describe "joining layers" $ do
-    let cfg = KDefCfg
-#ifdef linux_HOST_OS
-          [SIToken (KDeviceSource "unused" False), SOToken (KUinputSink "test" Nothing)]
-#elif defined(mingw32_HOST_OS)
-          [SIToken KLowLevelHookSource, SOToken (KSendEventSink Nothing)]
-#else
-          [SIToken (KIOKitSource Nothing), SOToken KKextSink]
-#endif
-        build ls = runRIO (mempty :: LogFunc) $
-          joinConfigIO (cfg : KDefSrc (DefSrc Nothing [KEmit KeyA]) : ls)
-        layer n b = KDefLayer (DefLayer n [LButton b])
-        named n = layer n (KEmit KeyA)
-        message s = (== s) . displayException :: SomeException -> Bool
+    let named n = layer n (KEmit KeyA)
         custom settings = KDefLayer (DefLayer "base" settings)
         src = KDefSrc (DefSrc (Just "other") [KBlock, KEmit KeyB])
         selected b = custom [LSrcName "other", LButton b, LButton (KEmit KeyA)]

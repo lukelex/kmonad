@@ -34,6 +34,30 @@ spec = do
     popLayer "c" m `shouldSatisfy` \case Left (LayerDoesNotExist "c") -> True; _ -> False
     pushLayer "c" m `shouldSatisfy` \case Left (LayerDoesNotExist "c") -> True; _ -> False
 
+  let layersAB = mkLayerStack [("a", [(KeyA, emitB KeyA)]), ("b", [(KeyB, emitB KeyB)])]
+      withLayers :: (K.Keymap -> RIO LogFunc ()) -> IO ()
+      withLayers = runRIO mempty . runContT (K.mkKeymap "a" layersAB)
+  it "matches a model of overlay membership and base changes" $
+    property $ \ops -> withLayers $ \km -> do
+      let step (base, active) (isA, changeBase, push) = do
+            let n = if isA then "a" else "b"
+                operation | changeBase = SetBaseLayer n
+                          | push = PushLayer n
+                          | otherwise = PopLayer n
+                base' = if changeBase then n else base
+                active' | changeBase = active
+                        | push = n : filter (/= n) active
+                        | otherwise = filter (/= n) active
+            K.layerOp km operation
+            actual <- mapM (K.lookupKey km) [KeyA, KeyB]
+            liftIO $ map isJust actual `shouldBe` map (`elem` (base':active')) ["a","b"]
+            pure (base',active')
+      void $ foldM step ("a",[]) (ops :: [(Bool,Bool,Bool)])
+  forM_ [("push",PushLayer), ("pop",PopLayer), ("set base",SetBaseLayer)] $ \(name,operation) ->
+    it ("rejects an unknown layer: " <> name) $
+      withLayers (\km -> K.layerOp km (operation "missing"))
+        `shouldThrow` \case LayerDoesNotExist n -> n == ("missing" :: Text); _ -> False
+
   it "retains independent press state across overlays and base changes" $ do
     let layers = mkLayerStack [("base", [(KeyA, emitB KeyB)]),
                                ("other", [(KeyA, emitB KeyC)]), ("empty", [])]

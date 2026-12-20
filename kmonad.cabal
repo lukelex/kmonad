@@ -219,6 +219,8 @@ test-suite spec
     build-depends: cereal
   other-modules:
       KMonad.ArgsSpec
+      KMonad.AliasSpec
+      KMonad.Test.Config
       KMonad.ButtonDocSpec
       KMonad.GestureSpec
       KMonad.ComposeSeqSpec
