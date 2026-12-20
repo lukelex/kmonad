@@ -3,7 +3,7 @@
 module Main where
 
 import KMonad.Keyboard
-import KMonad.Model.Action (LayerOp(..))
+import KMonad.Model.Action (LayerOp(..), Hook(..), Timeout(..), Catch(..))
 import KMonad.Model.Button (emitB)
 import KMonad.Model.EventSrc
 import qualified KMonad.Model.Hooks as H
@@ -38,3 +38,7 @@ main = do
         Right e -> evaluate (fromLinuxKeyEvent e)
         Left err -> error err
 #endif
+    when (null args || "timers" `elem` args) $ lift $
+      replicateM_ 10000 $ do
+        H.register hooks (Hook (Just (Timeout 60000 (pure ()))) (const (pure NoCatch)))
+        void $ pullESrc (H.pull hooks)

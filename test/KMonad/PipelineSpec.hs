@@ -76,9 +76,22 @@ spec = do
   it "removes expired hooks before running the timeout action" $
     pipeline $ \_ d h s -> do
       let expired = D.rerun d [mkPress KeyA]
-      H.register h $ Hook (Just (Timeout 0 expired)) (const (pure Catch))
+      H.register h $ Hook (Just (Timeout 1 expired)) (const (pure Catch))
       actual <- pullESrc (S.pull s)
       liftIO $ actual `shouldBe` mkPress KeyA
+
+  it "delivers every timer in a burst exactly once" $
+    pipeline $ \_ _ h s -> do
+      calls <- newIORef []
+      let ids = [1..32 :: Int]
+      forM_ ids $ \i -> do
+        let fire = modifyIORef' calls (i:)
+        H.register h $ Hook (Just (Timeout 1 fire)) (const (pure Catch))
+      results <- replicateM (length ids) (step (S.pull s))
+      actual <- readIORef calls
+      liftIO $ do
+        results `shouldBe` replicate (length ids) Nothing
+        actual `shouldMatchList` ids
 
   it "ignores a timeout if the key callback already consumed its hook" $
     pipeline $ \_ d h s -> do
@@ -88,7 +101,7 @@ spec = do
         EventSrc{tryESrc, postESrc} -> do
           key <- atomically tryESrc
           expired <- newIORef False
-          H.register h $ Hook (Just (Timeout 0 (writeIORef expired True))) (const (pure Catch))
+          H.register h $ Hook (Just (Timeout 1 (writeIORef expired True))) (const (pure Catch))
           result <- postESrc key
           stale <- step (S.pull s)
           fired <- readIORef expired
