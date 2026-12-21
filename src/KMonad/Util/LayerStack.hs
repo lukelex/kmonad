@@ -124,6 +124,20 @@ atKey c = folding $ \m -> mapMaybe (\n -> M.lookup (n, c) (_items m)) (_stack m)
 inLayer :: (CanKey l, CanKey k) => l -> k -> Fold (LayerStack l k a) a
 inLayer l c = folding $ \m -> M.lookup (l, c) (_items m)
 
+-- Rebuild the prefix only on a hit. A new overlay can share the entire stack.
+data Removal l = Absent | Removed l [l]
+
+removeFirst :: Eq l => l -> [l] -> Removal l
+{-# INLINE removeFirst #-}
+removeFirst n = go
+  where
+    go [] = Absent
+    go (x:xs)
+      | n == x = Removed x xs
+      | otherwise = case go xs of
+          Absent -> Absent
+          Removed found rest -> Removed found (x:rest)
+
 -- | Add a layer to the front of the stack and return the new 'LayerStack'.
 --
 -- If the 'Layer' does not exist, return a 'LayerStackError'. If the 'Layer' is
@@ -133,12 +147,12 @@ pushLayer :: (CanKey l, CanKey k)
   => l
   -> LayerStack l k a
   -> Either (LayerStackError l) (LayerStack l k a)
-pushLayer n keymap = if S.member n (_maps keymap)
-  then Right $ keymap & stack %~ addFront n
-  else Left  $ LayerDoesNotExist n
-  where addFront a as = case break (a ==) as of
-          (frnt, a':rest) -> a':(frnt <> rest)
-          (frnt, [])      -> a:frnt
+{-# INLINE pushLayer #-}
+pushLayer n keymap
+  | not (S.member n (_maps keymap)) = Left (LayerDoesNotExist n)
+  | otherwise = Right $ case removeFirst n (_stack keymap) of
+      Absent -> keymap { _stack = n : _stack keymap }
+      Removed found rest -> keymap { _stack = found : rest }
 
 -- | Remove a layer from the stack. If the layer index does not exist on the
 -- stack, return a 'LayerNotOnStack', if the layer index does not exist at all
@@ -147,7 +161,8 @@ popLayer :: (CanKey l, CanKey k)
   => l
   -> LayerStack l k a
   -> Either (LayerStackError l) (LayerStack l k a)
-popLayer n keymap = case break (n ==) (_stack keymap) of
-  (before, _:after) -> Right $ keymap & stack .~ (before <> after)
+{-# INLINE popLayer #-}
+popLayer n keymap = case removeFirst n (_stack keymap) of
+  Removed _ rest -> Right $ keymap { _stack = rest }
   _ | S.member n (_maps keymap) -> Left $ LayerNotOnStack n
     | otherwise                 -> Left $ LayerDoesNotExist n

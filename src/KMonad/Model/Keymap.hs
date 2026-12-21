@@ -82,8 +82,8 @@ debugReport h hdr = do
   logDebug $ hdr <> "\n" <> ub <> "Base-layer: " <> display ls <> "\n"
 
 data LayerChange
-  = Pushed LayerTag (LMap Button)
-  | Popped LayerTag (LMap Button)
+  = Pushed LayerTag !(LMap Button)
+  | Popped LayerTag !(LMap Button)
   | SetBase LayerTag
 
 applyLayerOp :: LayerOp -> LMap Button -> Either (Ls.LayerStackError LayerTag) LayerChange
