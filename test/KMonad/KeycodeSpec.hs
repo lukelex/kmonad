@@ -2,7 +2,7 @@ module KMonad.KeycodeSpec (spec) where
 
 import KMonad.Args.Parser (buttonP, buttonP', parseTokens)
 import KMonad.Parsing (runParser, eof)
-import KMonad.Args.Types (DefButton(..), DefSrc(..), KExpr(..))
+import KMonad.Args.Types (DefButton(..), DefSrc(..), DefLayer(..), DefLayerSetting(..), KExpr(..))
 import KMonad.Keyboard
 import KMonad.Util.MultiMap as Q
 import KMonad.Prelude
@@ -69,7 +69,10 @@ spec = do
         parse p = runParser (p <* eof) ""
     forM_ names $ \name -> case parse (buttonP' True) name of
       Left err -> expectationFailure (show err)
-      Right expected -> parse buttonP name `shouldBe` Right expected
+      Right expected -> do
+        parse buttonP name `shouldBe` Right expected
+        parseTokens ("(deflayer base " <> name <> ")")
+          `shouldBe` Right [KDefLayer (DefLayer "base" [LButton expected])]
     forM_ ["_x", "XXx", "C-", "RS-", "P25x", "@name #|unfinished", "#(a"] $
       \name -> parse buttonP name `shouldSatisfy` isLeft
 

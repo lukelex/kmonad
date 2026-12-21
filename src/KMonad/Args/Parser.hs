@@ -85,7 +85,7 @@ symbol = void . L.symbol sc
 
 -- | A predicate to check if a characters /ends/ a word or sequence
 isDelimiter :: Char -> Bool
-isDelimiter c = elem @[] c "()\"" || isSpace c
+isDelimiter c = c == '(' || c == ')' || c == '"' || isSpace c
 
 terminatorP :: Parser ()
 terminatorP = void (satisfy isDelimiter) <|> eof <?> "end of token / delimiter"
@@ -225,14 +225,16 @@ buttonNames = shiftedNames <> escp <> util
     util = [ ("_", KTrans), ("XX", KBlock)
            , ("lprn", shifted Key9), ("rprn", shifted Key0)]
 
+modifiers :: [(Text, Keycode)]
+modifiers = [ ("S-", KeyLeftShift), ("C-", KeyLeftCtrl)
+            , ("A-", KeyLeftAlt),   ("M-", KeyLeftMeta)
+            , ("RS-", KeyRightShift), ("RC-", KeyRightCtrl)
+            , ("RA-", KeyRightAlt),   ("RM-", KeyRightMeta)]
+
 -- | Parse "X-b" style modded-sequences
 moddedP :: Parser DefButton
 moddedP = KAroundImplicit <$> prfx <*> buttonP
-  where mods = [ ("S-", KeyLeftShift), ("C-", KeyLeftCtrl)
-               , ("A-", KeyLeftAlt),   ("M-", KeyLeftMeta)
-               , ("RS-", KeyRightShift), ("RC-", KeyRightCtrl)
-               , ("RA-", KeyRightAlt),   ("RM-", KeyRightMeta)]
-        prfx = choice $ map (\(t, p) -> try $ string t $> KEmit p) mods
+  where prfx = choice $ map (\(t, p) -> try $ string t $> KEmit p) modifiers
 
 -- | Parse Pxxx as pauses (useful in macros)
 pauseP :: Parser DefButton
@@ -285,14 +287,20 @@ buttonP' False = simpleFirst id ordinaryButton <?> "button"
 ordinaryButton :: Parser DefButton
 ordinaryButton = mkTokenP keywordButtons <|> choice noKeywordButtons
 
--- Lowercase and numeric tokens have no modifier, alias or macro prefixes.
--- Preserve the priority of named buttons over keycodes and fall back to
--- the full grammar for unknown tokens and their diagnostics.
+-- A bare @ means shift-2; only a following word makes it an alias.
+-- Keep ambiguous punctuation (notably # before a macro) in the full grammar.
 simpleFirst :: (DefButton -> a) -> Parser a -> Parser a
 simpleFirst wrap ordinary = getInput >>= \input -> case T.uncons input of
   Just (c, _)
     | not (isAscii c) -> (wrap . KComposeSeq <$> composeSeqP) <|> ordinary
-    | isAsciiLower c || isDigit c
+    | c == '@', Just (next, _) <- T.uncons (T.drop 1 input), not (isDelimiter next) ->
+        wrap . KRef <$> derefP
+    | isAsciiUpper c
+    , let prefix = T.take (if c == 'R' then 3 else 2) input
+    , T.isSuffixOf "-" prefix
+    , Just code <- lookup prefix modifiers ->
+        string prefix *> (wrap . KAroundImplicit (KEmit code) <$> buttonP)
+    | isAsciiLower c || isDigit c || c == '_' || isAsciiUpper c
     , let name = T.takeWhile (not . isDelimiter) input
     , Just b <- M.lookup name simpleNames -> (try word $> wrap b) <|> ordinary
   _ -> ordinary
