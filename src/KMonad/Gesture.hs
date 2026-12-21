@@ -118,8 +118,22 @@ around_ = tag_ >>= wrapTag
 wrapTag :: Text -> Parser Gest
 wrapTag a = do
   _ <- char '-'
-  b <- try around_ <|> subg <|> tap_
+  b <- named False <|> subg
   pure $ (On a <| b) |> Off a
+
+-- Only standalone tags may open an explicit toggle. Backtrack just the
+-- suffix so an incomplete modifier still leaves the original tap.
+named :: Bool -> Parser Gest
+named allowOpen = do
+  a <- tag_
+  input <- getInput
+  let tapped = pure (_gesture (tap a))
+      wrapped = hidden (try (wrapTag a)) <|> tapped
+  case T.uncons input of
+    Just ('-', _)
+      | allowOpen -> hidden (string "-(" $> Q.singleton (On a)) <|> wrapped
+      | otherwise -> wrapped
+    _ -> tapped
 
 -- | Parse a ")-X" as an OFF-toggle
 closeTag :: Parser Gest
@@ -150,16 +164,6 @@ subg = do
 -- | Parse a full gesture
 gest :: Parser Gest
 gest = do
-  let one = lex (named <|> subg <|> try closeTag)
-      -- Read the shared tag once. Backtrack only the suffix: if it is
-      -- incomplete the original grammar still accepts the bare tap.
-      named = do
-        a <- tag_
-        input <- getInput
-        let tapped = pure (_gesture (tap a))
-        case T.uncons input of
-          Just ('-', _) -> hidden (string "-(" $> Q.singleton (On a)) <|>
-            hidden (try (wrapTag a)) <|> tapped
-          _ -> tapped
+  let one = lex (named True <|> subg <|> try closeTag)
   es <- some one
   pure $ mconcat es

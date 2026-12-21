@@ -60,6 +60,11 @@ spec = do
     it "parses \"C-S-a\" as C around S around a" $ do
       prsGesture "C-S-a" `shouldBe` Right csa
 
+    it "keeps the inner tap when a nested modifier suffix is incomplete" $ do
+      prsGesture "C-S-a-" `shouldBe` Right csa
+      prsGesture "C-S-a-[" `shouldBe` Right csa
+      prsGesture "C-S-[a b]" `shouldBe` prsGesture "C-[S-[a b]]"
+
     it "parses \"C-(  )-C\" as the press and release of C" $ do
       prsGesture "C-( )-C" `shouldBe` Right c
 
