@@ -63,6 +63,15 @@ spec = do
         parse buttonP suffix `shouldSatisfy` isLeft
   it "distinguishes a bare pause key from a pause command" $
     runParser (buttonP <* eof) "" "pause" `shouldBe` Right (KEmit KeyPause)
+  it "preserves named buttons and their longer prefix forms in layers" $ do
+    let names = ["_", "XX", "X", "@", "@name", "@@", "#", "#(a b)", "P", "P25",
+                 "C-S-a", "RS-@foo", "M-(tap-next a b)", "\\_", "\\(", "\\)", "+", "+~"]
+        parse p = runParser (p <* eof) ""
+    forM_ names $ \name -> case parse (buttonP' True) name of
+      Left err -> expectationFailure (show err)
+      Right expected -> parse buttonP name `shouldBe` Right expected
+    forM_ ["_x", "XXx", "C-", "RS-", "P25x", "@name #|unfinished", "#(a"] $
+      \name -> parse buttonP name `shouldSatisfy` isLeft
 
   describe "MacOS keycodes" $ checkOsMapping Mac.kcMapRaw
   describe "Windows keycodes" $ checkOsMapping Win.winCodeKeyCodeMapping

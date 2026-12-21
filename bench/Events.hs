@@ -190,6 +190,18 @@ main = do
     run "active" $ do
       replicateM_ 4 $ H.register hooks (Hook Nothing (const (pure NoCatch)))
       void $ pullESrc (H.pull hooks)
+    let parseRow name row = when (null args || name `elem` args) $ lift $ do
+          input <- newIORef ("(deflayer base " <> T.unwords (replicate 64 row) <> ")")
+          replicateM_ 500 $ do
+            text <- readIORef input
+            case parseTokens text of
+              Right [A.KDefLayer (A.DefLayer _ buttons)] | length buttons == 384 -> pure ()
+              _ -> throwString "incorrect layer parse"
+    parseRow "plain" "a b c d esc 1"
+    parseRow "sparse" "_ XX _ _ _ XX"
+    parseRow "refs" "@left @right @tap @shift @mod @nav"
+    parseRow "mods" "C-a S-b M-c RS-d C-S-e A-f"
+    parseRow "shifted" "A B C D E F"
     when (null args || "compose" `elem` args) $ lift $ do
       let chars = T.unwords [T.singleton c | (_,c,_) <- ssComposed]
       forM_ [1..100 :: Int] $ \i ->
