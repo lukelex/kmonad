@@ -199,6 +199,18 @@ main = do
     km <- K.mkKeymap "base" $ mkLayerStack
       [("base", [(KeyA, emitB KeyB)]), ("overlay", [(KeyB, emitB KeyA)])]
     lift $ K.layerOp km (PushLayer "overlay")
+    run "toggle" $ do
+      K.layerOp km (PopLayer "overlay")
+      K.layerOp km (PushLayer "overlay")
+    let overlays = take 6 rows
+    stacked <- K.mkKeymap "base" $ mkLayerStack
+      (("base", [(KeyA, emitB KeyB)]) : [(n, []) | n <- overlays])
+    lift $ mapM_ (K.layerOp stacked . PushLayer) overlays
+    run "promote" $ mapM_ (K.layerOp stacked . PushLayer) overlays
+    run "middle" $ do
+      K.layerOp stacked (PopLayer "3")
+      K.layerOp stacked (PushLayer "3")
+      K.layerOp stacked (PushLayer "6")
     run "lookup" $ forM_ [KeyA, KeyB, KeyC] $ \k -> K.lookupKey km k >>= evaluate
     button <- initBEnv (emitB KeyB) KeyA
     run "switch" $ forM_ [Press, Press, Release] $ \s -> runBEnv button s >>= evaluate

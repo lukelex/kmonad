@@ -35,6 +35,20 @@ spec = do
     active ^? atKey KeyB `shouldBe` Nothing
 
   let m = mkLayerStack [("a" :: Text, [(KeyA, 1 :: Int)]), ("b", [])]
+  it "moves or removes only the first matching entry in arbitrary stacks" $
+    property $ \flags -> do
+      let names = map (\b -> if b then "a" else "b") flags
+          active = m & stack .~ names
+          (prefix, suffix) = break (== "a") names
+          rest = prefix <> drop 1 suffix
+      fmap (view stack) (pushLayer "a" active)
+        `shouldSatisfy` either (const False) (== ("a":rest))
+      case popLayer "a" active of
+        Left (LayerNotOnStack "a") -> suffix `shouldBe` []
+        Left err -> expectationFailure (show err)
+        Right updated -> do
+          suffix `shouldSatisfy` (not . null)
+          updated ^. stack `shouldBe` rest
   it "moves an existing layer to the front without duplicating it" $
     fmap (view stack) (pushLayer "a" m >>= pushLayer "b" >>= pushLayer "a")
       `shouldSatisfy` either (const False) (== ["a","b"])
