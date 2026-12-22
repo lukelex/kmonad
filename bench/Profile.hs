@@ -2,7 +2,7 @@
 module Profile (extraLayers, withLogger, probes) where
 
 import GHC.Clock (getMonotonicTimeNSec)
-import GHC.Stats (getRTSStats, getRTSStatsEnabled, gc, gcdetails_live_bytes)
+import GHC.Stats (getRTSStats, getRTSStatsEnabled, gc, gcdetails_live_bytes, allocated_bytes, gc_elapsed_ns)
 import KMonad.Keyboard
 import KMonad.Prelude
 import qualified RIO.Map as M
@@ -50,6 +50,13 @@ probes :: Int -> IO (KeyEvent -> IO (), KeyEvent -> IO (), IO ())
 probes rounds = do
   timestamps <- newEmptyTMVarIO
   histogram <- newIORef M.empty
+  window <- newIORef M.empty
+  enabled <- getRTSStatsEnabled
+  let snapshot = do
+        t <- getMonotonicTimeNSec
+        stats <- if enabled then Just <$> getRTSStats else pure Nothing
+        pure (t,stats)
+  previous <- newIORef Nothing
   samples <- newIORef 0
   let input e = when (e == mkPress KeyB) $
         getMonotonicTimeNSec >>= atomically . putTMVar timestamps
@@ -58,13 +65,30 @@ probes rounds = do
         start <- atomically $ takeTMVar timestamps
         let micros = (now - start) `div` 1000
         modifyIORef' histogram (M.insertWith (+) micros (1 :: Int))
+        modifyIORef' window (M.insertWith (+) micros (1 :: Int))
         modifyIORef' samples (+1)
         n <- readIORef samples
-        when (n == 1 || n `mod` max 1 (rounds `div` 5) == 0) $ memory n
+        when (n == 1 || n == rounds || n `mod` max 1 (rounds `div` 5) == 0) $ do
+          (end,stats) <- snapshot
+          prior <- readIORef previous
+          forM_ prior $ \(i,(begin,old)) -> do
+            let elapsed = fromIntegral (end-begin) :: Double
+                count = fromIntegral (n-i) :: Double
+            putStrLn $ "window through round " <> show n <> ", rounds/s: " <> show (count*1e9/elapsed)
+            forM_ ((,) <$> old <*> stats) $ \(a,b) -> do
+              putStrLn $ "allocated bytes/round: " <> show (fromIntegral (allocated_bytes b-allocated_bytes a)/count)
+              putStrLn $ "GC %: " <> show (100 * fromIntegral (gc_elapsed_ns b-gc_elapsed_ns a)/elapsed)
+            readIORef window >>= percentiles (n-i)
+          writeIORef window M.empty
+          memory n
+          snapshot >>= \s -> writeIORef previous (Just (n,s))
       report = do
         n <- readIORef samples
         unless (n == rounds) $ fail "missing latency samples"
-        buckets <- M.toAscList <$> readIORef histogram
+        putStrLn "whole session latency:"
+        readIORef histogram >>= percentiles n
+      percentiles n hist = do
+        let buckets = M.toAscList hist
         let quantile k ((us,freq):rest)
               | k <= freq = us
               | otherwise = quantile (k - freq) rest

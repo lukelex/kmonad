@@ -62,37 +62,63 @@ overlap = [mkPress KeyH, mkPress KeyD, mkPress KeyI,
 overlapOutput = tap KeyEsc <> tap KeyJ <> [mkPress KeyK] <>
                 tap KeyRightCtrl <> [mkRelease KeyK]
 
-data Mode = Plain | Profile | Soak deriving Eq
+simpleConfig :: Text
+simpleConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b c d e g)"
+  , "(deflayer base x y c d e g)"
+  ]
+
+data Mode = Plain | Profile | Soak | Simple deriving Eq
 
 main :: IO ()
 main = do
   args <- getArgs
+  case args of
+    ["long",n] -> do
+      run ["simple",n,"0","quiet"]
+      run ["soak",n,"500","quiet"]
+    _ -> run args
+
+run :: [String] -> IO ()
+run args = do
   (rounds, layers, logging, mode) <- case args of
     [] -> pure (1000, 0, "quiet", Plain)
     [n] | Just k <- readMaybe n, k > 0 -> pure (k, 0, "quiet", Plain)
     [kind,n,l,m] | Just k <- readMaybe n, k > 0, Just x <- readMaybe l, x >= 0 ->
       case kind of
         "profile" -> pure (k, x, m, Profile)
+        "simple" | k `mod` 100 == 0 -> pure (k, x, m, Simple)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "expected profile or soak (soak rounds must be a multiple of 100)"
-    _ -> fail "expected rounds or profile|soak rounds extra-layers quiet|warn|debug"
+    _ -> fail "expected rounds, long rounds, or simple|profile|soak rounds extra-layers quiet|warn|debug"
+  putStrLn $ (if mode == Simple then "simple" else "complex") <> ", extra layers: " <> show layers
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else probes rounds
-  result <- timeout 300000000 $ withLogger logging $ \logger -> runRIO logger $ do
-    cfg <- either (throwString . show) joinConfigIO (parseTokens (config <> extraLayers layers))
+  result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
+    let base = if mode == Simple then simpleConfig else config
+    cfg <- either (throwString . show) joinConfigIO (parseTokens (base <> extraLayers layers))
     held <- newEmptyTMVarIO
     -- Buffered X must follow Escape. Wait for the actual hold action before
     -- releasing I, so the test never relies on a sleep to simulate a hold.
     let timed = [mkPress KeyH] <> tap KeyA <> [mkRelease KeyH] <> tap KeyI
         output = tap KeyEsc <> tap KeyX <> tap KeyRightCtrl
-        timers = if mode == Soak then rounds `div` 100 else min rounds 1000
+        timers | mode == Simple = 0
+               | mode == Soak = rounds `div` 100
+               | otherwise = min rounds 1000
         stream chunk extra nested
           | mode == Soak = concat (replicate timers (concat (replicate 100 chunk) <> extra <> nested)) <> tap KeyF12
           | otherwise = concat (replicate rounds chunk) <> concat (replicate timers extra) <> tap KeyF12
         keys = rounds * 10 + timers * (if mode == Soak then 6 else 3) + 1
+        remap e = e & keycode %~ \k -> case k of
+          KeyA -> KeyX
+          KeyB -> KeyY
+          _ -> k
+        wantedRound = if mode == Simple then map remap typed else expected
     inputs <- newIORef (map record (stream typed timed overlap))
-    outputs <- newIORef (stream expected output overlapOutput)
+    outputs <- newIORef (stream wantedRound output overlapOutput)
     count <- newIORef (0 :: Int)
     done <- newEmptyTMVarIO
     src <- mkKeySource (pure ()) pure $ \() -> do
@@ -129,4 +155,5 @@ main = do
     Nothing -> fail "typing timed out"
     Just (keys, events, seconds) -> do
       report
+      putStrLn $ "keystrokes/s: " <> show (fromIntegral keys / seconds)
       putStrLn $ show keys <> " keystrokes, " <> show events <> " outputs verified in " <> show seconds <> " s"

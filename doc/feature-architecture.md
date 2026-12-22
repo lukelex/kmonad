@@ -1,0 +1,229 @@
+# Composing keyboard features in KMonad
+
+Status: proposal. Keep existing `.kbd` files and `Button` combinators working.
+Introduce two decisions in the existing loop: **which presses belong together?**
+and **what should this resolved action send?** Give the loop sole ownership of
+the state shared by these decisions. Start with the second decision; it delivers
+useful features before changing input timing.
+
+## Where the changes fit
+
+`App.Main.initAppEnv` connects `Dispatch → Hooks → Sluice → loop`.
+`pressMapped` runs a `BEnv` and installs a release hook capturing that binding.
+`App.Types` implements `MonadKIO`: `hold False` sends buffered keys back through
+`Dispatch`, `inject` uses the same queue, and `emit` writes to `outVar`.
+Although `outHooks` is constructed, the emitter takes directly from `outVar`.
+Putting stateful features there would split decisions between two threads.
+
+Target flow (vertical order is significant):
+
+```
+device → stamp once → recognize physical input
+                          ↓ accepted keys or combo activations
+                     Dispatch replay → input hooks → Sluice
+                          ↓                             │
+                     keymap / Button           unblock → Dispatch
+                          ↓ logical actions
+                     resolve output → ordered effects → device writer
+```
+
+Only fresh input enters recognition. Existing input hooks still see replay,
+including the current rule that every hook in the snapshot runs after a catch.
+Explicit `inject` starts at Dispatch. A resolved action, repeat, or recorded
+macro never re-enters physical recognition. Keep the writer responsible for
+device IO, ordering and `keyOutDelay`. Audit `OutputHook` callers and test
+current behavior before retiring the unused pull path; don't activate dormant
+callbacks as a side effect of this change.
+
+## State and interfaces
+
+* **`Args.Joiner`** compiles validated declarations alongside the current
+  layer map into an immutable plan. Resolve names, reject duplicate rules of
+  equal priority, cycles in derived layers, invalid timing and unsupported
+  device operations. Build combo indexes by source key, a leader trie,
+  modifier masks by target key and a bounded dictionary index. Allocate only
+  enabled features. Keep parsing and rule searches out of ordinary key lookup.
+* **`Model.Recognition`** takes a timestamped transition or deadline and
+  returns ordered accepted transitions and the next deadline. Represent
+  accepted activations as physical keys or named virtual buttons. Carry a
+  press ID, monotonic capture time and origin alongside `KeyEvent`; keep the
+  platform wire type unchanged. Preserve IDs and timestamps across buffering.
+* **`Model.Keymap`** owns base, explicit and derived layers. Recompute derived
+  layers in dependency order only on layer changes. Preserve explicit stack
+  order; place active derived layers above their prerequisites with a declared
+  tie order. A lock adds an independent reason to keep a layer active.
+  Publish the resulting stack once. Keep the existing lazy binding cache.
+* **`Model.Output`** resolves logical presses and their paired releases.
+  It owns active output claims, modifier state, one-shots, word state, repeat
+  history and optional recording. It returns ordered effects. Keep the
+  transition pure so tests can run it with no device or sleeps.
+* **`App.Main` / `App.Types`** interpret effects and drive deadlines.
+  Keep `MonadK` as the button interface. Add a small logical action vocabulary
+  (stroke, modifier claim, feature command, pointer intent) and an interpreter
+  entry point. Keep `emit` for exact low-level sequences, including explicit
+  press-only/release-only operations. Route those through output accounting
+  without guessing semantic strokes from adjacent events.
+
+Illustrative internal interfaces, with state private to each module:
+
+```haskell
+recognize :: Plan -> Input -> Recognition -> (Recognition, Batch Accepted, Maybe Deadline)
+resolve   :: Plan -> Intent -> Output -> (Output, Batch Effect)
+```
+
+Use strict state and an empty/single/many batch representation if allocation
+profiles justify it. The loop executes effects in order before taking the next
+decision. No feature reads another feature's mutable references. Expose focused
+read-only facts (active layers, recent physical presses, effective modifiers)
+at the point a decision needs them. Keep IO out of rule evaluation.
+
+## Interaction rules to settle before implementation
+
+### Input, chords and time
+
+1. Match combos on `defsrc` positions, optionally scoped to the committed
+   layer at the first press. Start with unordered, overlapping held keys
+   within a fixed window. Wait for a possible longer match; choose the longest
+   complete match, then declared priority. On an unrelated press, member
+   release or expiry, settle before processing the interrupt. Flush a failed
+   prefix in capture order. Never let a later key overtake a pending prefix.
+2. A winning combo owns its members until each is up. Press its virtual button
+   once and release it on the first member up. Suppress remaining member
+   releases. Give virtual buttons distinct binding identities; generalize
+   `myBinding`/release matching and `BEnv` indexing before allowing arbitrary
+   combo actions. Never borrow a real or reserved keycode. Interrupt-sensitive
+   buttons see one activation, even if it came from three keys.
+3. Leader mode captures subsequent fresh presses before combo matching.
+   Consume only releases belonging to captured presses. On failure or timeout,
+   replay the unmatched prefix once as ordinary accepted keys. Releases of
+   previously active bindings must still reach their owners. A leader action
+   becomes effective when its button executes; buffered input already accepted
+   upstream stays accepted.
+4. Move tap decisions into a shared policy used by `Model.Button`. Snapshot
+   tapping term and hand assignment at press. Flow Tap uses recent typing
+   before this press; Quick Tap uses the last tap of this binding; Chordal Hold
+   considers the interrupting position; Retro Tapping considers an
+   uninterrupted release. Specify precedence per configured policy and
+   preserve existing defaults. Auto Shift, Space Cadet and Grave Escape can
+   lower to timed buttons or overrides. Runtime term edits affect future presses.
+5. Use one monotonic timeline for interacting recognizers and tap policies.
+   A pending prefix can conceal an interrupt from a tap-hold. **Do not fire
+   that tap deadline past the oldest undecided input.** On settlement, merge
+   accepted events with deferred deadlines by original time, deadlines first
+   on ties, then drain through now. Timestamp a winning combo at completion.
+   A failed prefix never starts a fresh full tapping term. Keep independent
+   writer and pointer pacing outside this rule. Integrate with `EventSrc`
+   wakeups; replace competing hook timers for migrated policies, with a
+   cancellable earliest wakeup and generation checks. Keep zero-delay work
+   deferred until the current action finishes. Legacy `pause` blocks the
+   loop; migrate timed macros to scheduled continuations before promising
+   responsive input during playback.
+
+### Output, history and playback
+
+1. Resolve a press using the current binding. Combine explicit and one-shot
+   modifiers, apply at most one override, then apply Caps Word to eligible
+   results. Consume one-shots only on a committed eligible action. Store the
+   resolved release with the press ID, even across layer or config changes.
+   Nested actions need their own claim IDs under that press.
+2. Track modifier owners separately from what the device currently sees.
+   For Shift+Backspace → Delete, temporarily mask Shift for Delete, then
+   restore only still-owned modifiers. Reconcile masks when another key is
+   pressed. A physical Shift release during Delete must never resurrect Shift.
+   Preserve explicit raw event behavior and test overlapping same-key holds
+   before changing any legacy emission semantics.
+3. Remember the last eligible resolved stroke and effective modifiers.
+   Repeat reuses that snapshot; alternate repeat maps it once. Neither replaces
+   the source history nor consumes another one-shot. A repeated `A` from Caps
+   Word stays uppercase after word mode ends. Exclude commands, modifier-only
+   actions and internal corrective output.
+4. Record bounded, balanced resolved keyboard actions with relative times.
+   Playback acquires fresh claims and skips recognition, transforms, recording
+   and command execution. Stop, overflow or cancellation releases owned keys.
+   Keep recordings in memory by default. Autocorrect tracks a bounded suffix
+   of eligible typed characters under an explicit layout, resetting on
+   navigation, shortcuts, unknown raw sequences or playback. Generated edits
+   bypass correction and repeat history. Host cursor and text state are
+   generally unknowable; make correction opt-in.
+
+### Runtime and device support
+
+Compile edits off the input path. Initially swap validated plans only when
+idle (no held keys, pending decisions, playback or active hooks), invalidate
+the binding cache and reset transient history. Reject invalid edits while
+keeping the previous plan. Persist only opted-in settings such as the base
+layer, by stable name and atomic replacement. Keep `allow-cmd` enforcement.
+For extensibility, expose typed decision functions and post-commit observations
+in Haskell first. Arbitrary user scripts on the input thread would make
+latency and ordering unpredictable.
+
+Mouse keys need relative movement, wheel and button effects plus per-platform
+sink capabilities. Schedule acceleration only while held; coalesce overdue
+motion, never key transitions. Encoders can use source adapters where exposed.
+RGB, displays, audio, haptics and battery integration require device-specific
+adapters; matrix scanning, debounce and split transport belong in firmware.
+The host architecture cannot supply hardware access on its own.
+
+## Delivery and acceptance
+
+Land each step independently, with new behavior opt-in.
+
+1. **Characterize.** Extend `PipelineSpec`, `ButtonSpec`, `LayerSpec` and
+   `TimeSpec` with timestamped traces covering hook renewal, replay, nested
+   holds, fallthrough, raw output and layer changes while held. Capture current
+   `bench/Typing.hs` and `bench/Events.hs` results. Add a device-free trace
+   runner with a controllable clock; compare emitted events against the
+   current interpreter for old configurations.
+2. **Output first.** Add logical strokes for simple and modified buttons,
+   accounting for legacy emissions. Ship Repeat as the first vertical slice
+   from parser through writer. Then add overrides, one-shots and Caps Word.
+   Test both modifier release orders and repeat after a layer switch.
+3. **Layers.** Add derived layers and locks. Test that removing one activating
+   reason leaves the others intact. Add runtime term and base-layer settings.
+4. **Timing and identity.** Carry metadata through `Dispatch`, `Hooks` and
+   `Sluice`. Introduce virtual bindings, deterministic deadlines and shared
+   tap policies. Verify old traces before enabling combos and leader mode.
+   Critical trace: tap-hold at 0 ms, possible combo member at 90, hold
+   deadline at 100, combo fails at 120. The policy must see the interrupt
+   at 90. Also test success, exact ties, nested replay and swallowed releases.
+5. **Scheduled effects.** Add cancellable macros and pointer movement, then
+   recording, correction, live plan swaps and optional persistence. Test
+   cancellation with physical modifiers held and a slow writer.
+
+For every step, generate balanced press/release traces and assert deterministic
+output, no duplicate recognition, no stranded claims after drain, and no
+effects from cancelled timers. Bound pending prefixes, history, playback and
+queued effects. On recognition overflow flush as ordinary input; apply
+backpressure to the writer. On shutdown release owned outputs where possible.
+
+Measure cold and warm lookup separately. Compare disabled features, enabled
+but unrelated keys, dense overlapping combos, repeated timeout cancellation
+and playback under load. Report allocations/event, throughput and p50/p99
+capture-to-writer latency, separating intentional decision time and configured
+output delay. Proposed initial gate: no extra timer, thread or STM handoff
+per ordinary key; investigate regressions above 5% in warm throughput or
+allocation, and any repeatable p99 increase beyond baseline noise. Run on the
+same machine and build settings. These are targets, not benchmark results.
+
+### Running the long-use baseline (Linux)
+
+```
+cabal bench typing --benchmark-options='long 1000000 +RTS -N2 -T -s'
+```
+
+Use a positive multiple of 100 rounds (10,000 for a smoke run). Each half
+keeps one `runApp` alive for the session. Both replay the same ten keystrokes
+per round through virtual Linux input and verify every expected output. The
+simple map exercises remapping, overlapping presses and fallthrough. The
+complex map adds layer changes, modifiers, macros and injected input, plus
+buffered taps and actual hold deadlines every 100 rounds. Its 500 additional
+layers measure configuration size; only base and nav are exercised.
+
+Compare the five windows within each half. B → Y samples ordinary press
+latency once per round; timed holds affect throughput, not that latency
+distribution. Window rates exclude checkpoint reporting and forced GC.
+Allocation and GC counters include the harness and are approximate between
+collections. Compare post-GC live bytes for retention; RSS and peak RSS also
+reflect runtime reuse across halves. For isolated processes run `simple
+1000000 0 quiet` and `soak 1000000 500 quiet` separately with the same RTS
+flags. This is accelerated sustained load, not a wall-clock endurance test.
