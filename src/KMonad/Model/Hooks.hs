@@ -43,7 +43,6 @@ import KMonad.Model.EventSrc
 import KMonad.Keyboard
 import KMonad.Util
 
-import qualified RIO.HashMap as M
 
 --------------------------------------------------------------------------------
 -- $hooks
@@ -70,7 +69,9 @@ makeLenses ''Entry
 
 instance HasHook Entry IO where hook = eHook
 
-type Store = M.HashMap Unique Entry
+-- Unique tags increase in registration order. Several callbacks can act
+-- on the same release; hash traversal would reorder them as tags change.
+type Store = Map Unique Entry
 
 -- | The 'Hooks' environment that is required for keeping track of all the
 -- different targets and callbacks.
@@ -100,7 +101,7 @@ withCaptureTime d barrier hs = do
 mkHooks' :: MonadUnliftIO m => EventSrc m -> m Hooks
 mkHooks' s = withRunInIO $ \u -> do
   itr <- newEmptyTMVarIO
-  hks <- newTVarIO M.empty
+  hks <- newTVarIO Map.empty
   pure $ Hooks (unliftESrc u s) itr hks Nothing
 
 -- | Create a new 'Hooks' environment, but as a 'ContT' monad to avoid nesting
@@ -133,7 +134,7 @@ register hs h = do
   -- Insert an entry into the store
   tag <- liftIO newUnique
   e   <- Entry <$> liftIO getSystemTime <*> pure Nothing <*> ioHook h
-  atomically $ modifyTVar' (hs^.hooks) (M.insert tag e)
+  atomically $ modifyTVar' (hs^.hooks) (Map.insert tag e)
   -- Send only the tag to the timer; the action stays in the hook store.
   case h^.hTimeout of
     Nothing -> logDebug $ "Registering untimed hook: " <> display (hashUnique tag)
@@ -154,7 +155,7 @@ registerTap hs h = case (timeline hs, h^.hTimeout) of
           remaining = end - min end now
       flag <- registerDelay (fromIntegral remaining * 1000)
       atomically $ do
-        modifyTVar' (hs^.hooks) (M.insert tag entry)
+        modifyTVar' (hs^.hooks) (Map.insert tag entry)
         modifyTVar' (timers clock) (Map.insert (end,tag) flag)
   _ -> register hs h
 
@@ -177,10 +178,10 @@ scheduleTimeout queue tag micros
 takeHook :: TVar Store -> Unique -> STM (Maybe Entry)
 takeHook store tag = do
   entries <- readTVar store
-  case M.lookup tag entries of
+  case Map.lookup tag entries of
     Nothing -> pure Nothing
     Just entry -> do
-      writeTVar store $! M.delete tag entries
+      writeTVar store $! Map.delete tag entries
       pure (Just entry)
 
 -- | Run timeout action of hook and remove it from the store
@@ -233,14 +234,14 @@ runHooks hs e = do
   -- An empty snapshot needs no transaction. Otherwise claim the current
   -- store atomically, including any hooks registered since the snapshot.
   snapshot <- readTVarIO (hs^.hooks)
-  result <- if M.null snapshot
+  result <- if Map.null snapshot
     then pure NoCatch
     else do
-      m <- atomically $ swapTVar (hs^.hooks) M.empty
+      m <- atomically $ swapTVar (hs^.hooks) Map.empty
       now <- liftIO getSystemTime
-      -- Sequence every callback in map traversal order, even after a Catch.
+      -- Sequence every callback in registration order, even after a Catch.
       let step k v = liftA2 (<>) (runEntry now e k v)
-      M.foldrWithKey step (pure NoCatch) m
+      Map.foldrWithKey step (pure NoCatch) m
   logDebug "Done running Hooks"
   pure $ case result of
     Catch   -> Nothing

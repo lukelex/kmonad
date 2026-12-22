@@ -33,6 +33,18 @@ pipeline checkPipeline = do
 
 spec :: Spec
 spec = do
+  it "runs all hooks in registration order across hash bucket boundaries" $
+    pipeline $ \_ d h s -> do
+      seen <- newIORef []
+      let ids = [1..100 :: Int]
+      forM_ ids $ \i -> H.register h $ Hook Nothing $ \_ ->
+        modifyIORef' seen (i:) $> Catch
+      D.rerun d [mkPress KeyA]
+      result <- step (S.pull s)
+      actual <- readIORef seen
+      liftIO $ do
+        result `shouldBe` Nothing
+        reverse actual `shouldBe` ids
   it "runs unblocked batches before the interrupted release and original replay tail" $
     pipeline $ \_ d _ s -> do
       D.rerun d [mkPress KeyC]
