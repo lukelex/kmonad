@@ -61,6 +61,7 @@ data DefButton
   | KEmit Keycode                          -- ^ Emit a keycode
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
+  | KCapsWord Word64
   | KPressOnly Keycode                     -- ^ Emit only the press of a keycode
   | KReleaseOnly Keycode                   -- ^ Emit only the release of a keycode
   | KLayerToggle Text                      -- ^ Toggle to a layer when held

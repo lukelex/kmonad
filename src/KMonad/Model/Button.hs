@@ -29,6 +29,7 @@ module KMonad.Model.Button
   -- $simple
   , emitB
   , repeatButton
+  , capsWord
   , pressOnly
   , releaseOnly
   , modded
@@ -163,6 +164,10 @@ emitButton c = mkButton (stroke (mkPress c)) (stroke (mkRelease c))
 
 repeatButton :: O.Repeat -> Button
 repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kind)
+
+-- | Toggle capitalization until the next word boundary or idle timeout.
+capsWord :: Word64 -> Button
+capsWord ms = onPress (toggleCapsWord ms)
 
 -- | A button that emits only a Press of a keycode.
 pressOnly :: Keycode -> Button

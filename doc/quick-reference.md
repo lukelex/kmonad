@@ -205,6 +205,28 @@ The definition of a key chord then looks like this:
 
 ## General Purpose Buttons
 
+### Capitalizing one word with `caps-word`
+
+Tap `(caps-word)` to start or stop capitalizing. On a US layout, typing
+`foo-bar2` followed by Space and `baz` produces `FOO_BAR2 baz`.
+
+```lisp
+(defalias
+  cap (caps-word)
+  cwt (caps-word :timeout 2000))
+```
+
+Caps Word applies Shift to A–Z and the minus key after remapping. Digits
+(including keypad digits), Backspace, Delete and Shift keep the word active.
+Other ordinary keys end it before they are sent, so Ctrl, Alt and Meta
+shortcuts keep their usual meanings. Layer changes do not end the word.
+The result depends on the host layout and Caps Lock state.
+
+The default idle timeout is 5000 ms. Use `:timeout 0` to disable expiry.
+Timeouts are checked on the next ordinary press or toggle and never cut
+short a held key. Repeat replays the saved capitalization even after you
+toggle Caps Word off.
+
 ### Repeating keys with `repeat-key` and `alternate-repeat`
 
 - `(repeat-key)` holds the last ordinary output key with its original modifiers

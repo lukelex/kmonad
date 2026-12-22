@@ -216,23 +216,24 @@ joinConfig' = do
     , _allow = al
     , _ksd   = ksd
     , _combos = combos'
-    , _needsHistory = any usesRepeat es
+    , _needsHistory = any usesOutputState es
     }
 
 -- Inspect nested buttons once at configuration time. Aliases are inspected
 -- at their definitions, so forward references need no special treatment.
-usesRepeat :: KExpr -> Bool
-usesRepeat expr = case expr of
+usesOutputState :: KExpr -> Bool
+usesOutputState expr = case expr of
   KDefAlias pairs -> any (checkButton . snd) pairs
   KDefLayer (DefLayer _ entries) -> anyOf (each . _LButton) checkButton entries
   KDefCombo _ _ pairs -> any (checkButton . snd) pairs
   _ -> False
   where
     checkButton (KEmit _) = False
-    checkButton b = anyOf cosmos isRepeat b
-    isRepeat KRepeat = True
-    isRepeat (KAlternateRepeat _) = True
-    isRepeat _ = False
+    checkButton b = anyOf cosmos needsState b
+    needsState KRepeat = True
+    needsState (KAlternateRepeat _) = True
+    needsState (KCapsWord _) = True
+    needsState _ = False
 
 --------------------------------------------------------------------------------
 -- $settings
@@ -407,6 +408,7 @@ joinButton ns als =
     -- Various simple buttons
     KEmit c -> ret $ emitB c
     KRepeat -> ret $ repeatButton O.Same
+    KCapsWord ms -> ret $ capsWord ms
     KAlternateRepeat pairs -> do
       let mappings = concatMap (\(a,b) -> [(a,b),(b,a)]) pairs
           table = Map.fromList mappings

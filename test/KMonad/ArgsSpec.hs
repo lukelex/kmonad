@@ -14,6 +14,13 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "caps-word" $ do
+    it "defaults to five seconds and allows an explicit zero timeout" $
+      parseTokens "(defalias a (caps-word) b (caps-word :timeout 0))"
+        `shouldBe` Right [KDefAlias [("a",KCapsWord 5000),("b",KCapsWord 0)]]
+    it "rejects invalid and overflowing timeouts" $
+      forM_ ["-1","18446744073709551616","foo"] $ \ms ->
+        parseTokens ("(defalias a (caps-word :timeout " <> ms <> "))") `shouldSatisfy` isLeft
   describe "repeat" $ do
     it "skips history for ordinary keymaps" $
       (_needsHistory <$> build [layer "base" (KEmit KeyX)]) `shouldReturn` False

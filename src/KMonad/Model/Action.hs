@@ -164,6 +164,7 @@ class MonadKIO m => MonadK m where
   bindingEvent :: Switch -> m KeyEvent
   bindingEvent s = mkKeyEvent s <$> myBinding
   repeatStroke :: Switch -> O.Repeat -> m ()
+  toggleCapsWord :: Word64 -> m ()
 
 -- | Type alias for `any monad that can perform MonadK actions`
 type AnyK a = forall m. MonadK m => m a

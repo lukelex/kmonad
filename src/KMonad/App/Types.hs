@@ -117,6 +117,7 @@ instance MonadK (RIO KEnv) where
     sendOutput $ case s of
       Press -> O.Begin owner kind
       Release -> O.End owner
+  toggleCapsWord = sendOutput . O.CapsWord
 
 -- Output decisions run on the input loop before handing events to the
 -- existing paced writer. A repeat never calls stroke recursively.

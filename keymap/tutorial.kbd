@@ -342,6 +342,9 @@
   ;; @opp for Ctrl+Y. The extra pair makes @opp swap J and K as well.
   rpt (repeat-key)
   opp (alternate-repeat (j k))
+  ;; Put @cap on a layer to try `caps-word`. Tap it, type foo-bar2, then
+  ;; Space and baz. On a US layout you should see "FOO_BAR2 baz".
+  cap (caps-word)
 )
 
 

@@ -22,6 +22,7 @@ record e = Sim $ modify' $ \w -> w { effects = e : effects w }
 instance MonadK Sim where
   myBinding = pure KeyA
   repeatStroke _ _ = error "unexpected repeat"
+  toggleCapsWord _ = error "unexpected Caps Word"
 
 instance MonadKIO Sim where
   emit = record . Output

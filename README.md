@@ -57,6 +57,13 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Caps Word
+
+Map a button to `(caps-word)` and tap it before typing an identifier.
+On a US keyboard, `foo-bar2` becomes `FOO_BAR2`. Space ends the word.
+See [Caps Word](doc/quick-reference.md#capitalizing-one-word-with-caps-word)
+for timeout settings.
+
 #### Command Buttons
 
 With Command Buttons you can trigger shell commands with a tap of any button.

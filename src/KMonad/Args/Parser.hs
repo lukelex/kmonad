@@ -315,6 +315,7 @@ keywordButtons :: [(Text, Parser DefButton)]
 keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
+  , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
   , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
@@ -348,6 +349,10 @@ keywordButtons =
   ++ map (\(nm,_,btn) -> (nm, btn <$> buttonP <*> buttonP)) implArndButtons
  where
   timed :: Parser [(Int, DefButton)]
+  wordTimeout = do
+    ms <- terminated L.decimal :: Parser Integer
+    when (ms > toInteger (maxBound :: Word64)) $ fail "Caps Word timeout is too large"
+    pure (fromInteger ms)
   timed = many ((,) <$> numP <*> buttonP)
   kPause = KPause . fromIntegral
   buttonsP = some buttonP

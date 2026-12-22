@@ -51,6 +51,24 @@ spec = do
         `shouldBe` upper KeyA <> upper KeyB <> tap KeyC
     it "supports no idle timeout and reactivation after expiration" $
       timedEvents ([(0,caps),(5000,CapsWord 0)] <> tapAt 90000 KeyX) `shouldBe` upper KeyX
+    it "handles all letters and leaves punctuation outside the word" $
+      forM_ [KeyA,KeyB,KeyC,KeyD,KeyE,KeyF,KeyG,KeyH,KeyI,KeyJ,KeyK,KeyL,KeyM,
+             KeyN,KeyO,KeyP,KeyQ,KeyR,KeyS,KeyT,KeyU,KeyV,KeyW,KeyX,KeyY,KeyZ] $ \k ->
+        events (caps : concatMap normal [k,KeyDot,k]) `shouldBe` upper k <> tap KeyDot <> tap k
+    it "runs a combo toggle and capitalizes a remapped tap-hold output" $
+      checkApp "(defsrc j k a z) (deflayer base j k (tap-hold 500 x lctl) z) (defcombo 500 (j k) (caps-word))"
+        (map Right ([mkPress KeyJ,mkPress KeyK,mkRelease KeyJ,mkRelease KeyK] <> tap KeyA <>
+                    [mkPress KeyK,mkPress KeyJ,mkRelease KeyJ,mkRelease KeyK])) (upper KeyX)
+    it "applies Caps Word to resolved macro strokes and stops at a separator" $
+      checkApp "(defalias cap (caps-word :timeout 0)) (defsrc a b z) (deflayer base @cap (tap-macro x - 1 spc y) z)"
+        (map Right (tap KeyA <> tap KeyB))
+        (upper KeyX <> upper KeyMinus <> tap Key1 <> tap KeySpace <> tap KeyY)
+    it "keeps capitalization through layer switches and repeat after toggling off" $
+      checkApp "(defsrc a b c d z) (deflayer base (caps-word) (layer-switch nav) _ _ z) (deflayer nav (caps-word) _ f (repeat-key) z)"
+        (map Right (concatMap tap [KeyA,KeyB,KeyC,KeyA,KeyD])) (upper KeyF <> upper KeyF)
+    it "lets a repeat share synthetic Shift without an early release" $
+      events ([caps] <> normal KeyA <> [Begin a Same,Stroke (mkPress KeyB),End a,Stroke (mkRelease KeyB)])
+        `shouldBe` upper KeyA <> [mkPress shift,mkPress KeyA,mkPress KeyB,mkRelease KeyA,mkRelease KeyB,mkRelease shift]
   it "ignores empty history, raw keys and modifiers" $
     events (map Raw (tap KeyX) <> normal ctrl <> again <> alt) `shouldBe` tap KeyX <> tap ctrl
   it "replays modifiers and keeps the source across alternate repeats" $
