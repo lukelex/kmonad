@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ## Unreleased
 
-### Breaking
+## 0.5.0 – 2026-12-22
 
 ### Added
 
@@ -17,9 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Changed
 
-- Speed up configuration parsing by looking up keycode names in a hash map.
-
-### Fixed
+- Reduce configuration work by reusing resolved aliases and parsing shared
+  button and gesture prefixes once.
+- Allocate switch state on first use and share unchanged parts of layer stacks.
+- Reduce per-event work in hook dispatch, buffered input replay, and key lookup.
+- Use the threaded Unix runtime's timer manager for positive hook timeouts.
+- Decode Linux input records in place and streamline key translation on
+  Windows and macOS.
 
 ## 0.4.5 – 2026-05-03
 

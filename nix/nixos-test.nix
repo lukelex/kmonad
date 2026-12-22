@@ -20,9 +20,13 @@ let
       ${../keymap/tutorial.kbd} > $out
   '';
 
-  qemu-keyboard = "/dev/input/by-path/pci-0000:00:0a.0-event-kbd";
+  qemu-keyboard = "/dev/input/kmonad-test-keyboard";
 
   users = { ... }: {
+    # PCI slot numbers vary across versions of the NixOS test driver.
+    services.udev.extraRules = ''
+      SUBSYSTEM=="input", KERNEL=="event*", SUBSYSTEMS=="virtio", ENV{ID_INPUT_KEYBOARD}=="1", SYMLINK+="input/kmonad-test-keyboard"
+    '';
     users.users.jdoe = {
       createHome = true;
       isNormalUser = true;
@@ -76,6 +80,7 @@ pkgs.testers.nixosTest {
   testScript =
     let node = name: ''
       with subtest("Verify KMonad started"):
+          ${name}.wait_for_file("${qemu-keyboard}")
           ${name}.wait_for_unit("kmonad-qemu.service")
           ${name}.wait_until_succeeds("pgrep kmonad")
 

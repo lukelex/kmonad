@@ -80,7 +80,7 @@ spec = do
             actual <- mapM (K.lookupKey km) [KeyA, KeyB]
             liftIO $ map isJust actual `shouldBe` map (`elem` (base':active')) ["a","b"]
             pure (base',active')
-      void $ foldM step ("a",[]) (ops :: [(Bool,Bool,Bool)])
+      foldM_ step ("a",[]) (ops :: [(Bool,Bool,Bool)])
   forM_ [("push",PushLayer), ("pop",PopLayer), ("set base",SetBaseLayer)] $ \(name,operation) ->
     it ("rejects an unknown layer: " <> name) $
       withLayers (\km -> K.layerOp km (operation "missing"))
@@ -90,7 +90,7 @@ spec = do
     let layers = mkLayerStack [("base", [(KeyA, emitB KeyB)]),
                                ("other", [(KeyA, emitB KeyC)]), ("empty", [])]
     states <- runRIO (mempty :: LogFunc) $ runContT (K.mkKeymap "base" layers) $ \km -> do
-      let pressA = K.lookupKey km KeyA >>= traverse (flip runBEnv Press)
+      let pressA = K.lookupKey km KeyA >>= traverse (`runBEnv` Press)
           pressed = fmap isJust <$> pressA
       a <- pressed
       K.layerOp km (PushLayer "empty")
@@ -98,7 +98,7 @@ spec = do
       K.layerOp km (PushLayer "other")
       c <- pressed
       K.layerOp km (PushLayer "empty")
-      _ <- K.lookupKey km KeyA >>= traverse (flip runBEnv Release)
+      K.lookupKey km KeyA >>= traverse_ (`runBEnv` Release)
       K.layerOp km (PopLayer "other")
       d <- pressed
       K.layerOp km (SetBaseLayer "other")

@@ -24,4 +24,5 @@ layer :: Text -> DefButton -> KExpr
 layer n b = KDefLayer (DefLayer n [LButton b])
 
 message :: String -> SomeException -> Bool
-message s = (== s) . displayException
+-- Compare the underlying message without GHC 9.10's exception context.
+message s (SomeException e) = displayException e == s

@@ -23,6 +23,8 @@ spec = do
             expected = (\(v,c,t,u,s) -> linuxKeyEvent (s,u,t,c,v)) <$> original
         show (decode64 bs) `shouldBe` show expected
 #else
+import Prelude (pure)
+
 spec :: Spec
 spec = pure ()
 #endif

@@ -193,7 +193,7 @@ runHooks hs e = do
       m <- atomically $ swapTVar (hs^.hooks) M.empty
       now <- liftIO getSystemTime
       -- Sequence every callback in map traversal order, even after a Catch.
-      let step k v rest = liftA2 (<>) (runEntry now e k v) rest
+      let step k v = liftA2 (<>) (runEntry now e k v)
       M.foldrWithKey step (pure NoCatch) m
   logDebug "Done running Hooks"
   pure $ case result of
