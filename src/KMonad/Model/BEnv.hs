@@ -41,6 +41,7 @@ import KMonad.Keyboard
 data BEnv = BEnv
   { _beButton   :: !Button        -- ^ The configuration for this button
   , _binding    :: !Keycode       -- ^ The 'Keycode' to which this button is bound
+  , _virtualId  :: !(Maybe Int)
   , _lastSwitch :: !(MVar Switch) -- ^ State to keep track of last manipulation
   }
 makeClassy ''BEnv
@@ -50,7 +51,7 @@ instance HasButton BEnv where button = beButton
 -- | Initialize a 'BEnv', note that a key is always initialized in an unpressed
 -- state.
 initBEnv :: MonadIO m => Button -> Keycode -> m BEnv
-initBEnv b c = BEnv b c <$> newMVar Release
+initBEnv b c = BEnv b c Nothing <$> newMVar Release
 
 -- | Try to switch a 'BEnv'. This only does something if the 'Switch' is
 -- different from the 'lastSwitch' field. I.e. pressing a pressed button or

@@ -4,6 +4,9 @@ module KMonad.Keyboard.Types
     Switch(..)
   , KeyEvent
   , mkKeyEvent
+  , comboEvent
+  , comboId
+  , releaseFor
   , HasKeyEvent(..)
   , KeyPred
   , LayerTag
@@ -35,15 +38,29 @@ data Switch
 data KeyEvent = KeyEvent
   { _switch  :: Switch  -- ^ Whether the 'KeyEvent' was a 'Press' or 'Release'
   , _keycode :: Keycode -- ^ The 'Keycode' mapped to this 'KeyEvent'
-  } deriving (Eq, Show, Generic, Hashable)
+  } | ComboEvent { _switch :: Switch, _keycode :: Keycode, _ruleId :: Int }
+  deriving (Eq, Show, Generic, Hashable)
 makeClassy ''KeyEvent
 
 -- | Create a new 'KeyEvent' from a 'Switch' and a 'Keycode'
 mkKeyEvent :: Switch -> Keycode -> KeyEvent
 mkKeyEvent = KeyEvent
 
+-- The first declared member is the source position for myBinding. The
+-- separate rule identity keeps physical and virtual release hooks disjoint.
+comboEvent :: Switch -> Keycode -> Int -> KeyEvent
+comboEvent = ComboEvent
+
+comboId :: KeyEvent -> Maybe Int
+comboId (ComboEvent _ _ i) = Just i
+comboId _ = Nothing
+
+releaseFor :: KeyEvent -> KeyEvent
+releaseFor = set switch Release
+
 -- | A 'Display' instance for 'KeyEvent's that prints them out nicely.
 instance Display KeyEvent where
+  textDisplay (ComboEvent s _ i) = tshow s <> " combo " <> tshow i
   textDisplay (KeyEvent s c) = fromMaybe (eventLabel s c) (labels V.!? fromEnum c)
     where
       labels = case s of
@@ -63,7 +80,7 @@ eventLabel Release c = "Release " <> textDisplay c
 -- 'Keycode'
 instance Ord KeyEvent where
   a `compare` b = case (a^.switch) `compare` (b^.switch) of
-    EQ -> (a^.keycode) `compare` (b^.keycode)
+    EQ -> compare (a^.keycode,comboId a) (b^.keycode,comboId b)
     x  -> x
 
 

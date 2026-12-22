@@ -24,6 +24,11 @@ up t k = (t,Just (mkRelease k))
 
 spec :: Spec
 spec = do
+  it "distinguishes virtual releases from their physical source and other rules" $ do
+    let e = comboEvent Press KeyJ 1
+    releaseFor e `shouldBe` comboEvent Release KeyJ 1
+    releaseFor e `shouldNotBe` mkRelease KeyJ
+    releaseFor e `shouldNotBe` comboEvent Release KeyJ 2
   it "chooses the longer unordered chord and releases exactly once" $
     replay [down 1 KeyK,down 5 KeyJ,down 30 KeyL,up 40 KeyJ,up 41 KeyL,up 42 KeyK]
       `shouldBe` [Chord 30 Press KeyTab,Chord 40 Release KeyTab]

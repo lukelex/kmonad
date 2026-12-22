@@ -101,6 +101,9 @@ instance HasLogFunc KEnv where logFuncL     = kAppEnv.logFuncL
 instance MonadK (RIO KEnv) where
   -- Binding is found in the stored 'BEnv'
   myBinding = view (bEnv.binding)
+  bindingEvent s = do
+    b <- view bEnv
+    pure $ maybe (mkKeyEvent s (b^.binding)) (comboEvent s (b^.binding)) (b^.virtualId)
 
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink

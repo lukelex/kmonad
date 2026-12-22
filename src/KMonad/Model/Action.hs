@@ -153,6 +153,8 @@ class Monad m => MonadKIO m where
 class MonadKIO m => MonadK m where
   -- | Access the keycode to which the current button is bound
   myBinding  :: m Keycode
+  bindingEvent :: Switch -> m KeyEvent
+  bindingEvent s = mkKeyEvent s <$> myBinding
 
 -- | Type alias for `any monad that can perform MonadK actions`
 type AnyK a = forall m. MonadK m => m a
@@ -165,7 +167,7 @@ newtype Action = Action { runAction :: AnyK ()}
 
 -- | Create a KeyEvent matching pressing or releasing of the current button.
 my :: MonadK m => Switch -> m KeyEvent
-my s = mkKeyEvent s <$> myBinding
+my = bindingEvent
 
 -- | Register a simple hook without a timeout
 hookF :: MonadKIO m => HookLocation -> (KeyEvent -> m Catch) -> m ()

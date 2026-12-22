@@ -261,7 +261,7 @@ aroundWhenAlone outer inner = onPress' (around outer inner) $ do
   runAction $ inner^.pressAction
   go S.empty =<< matchMy Release
  where
-  go :: MonadK m => HashSet Keycode -> KeyPred -> m ()
+  go :: MonadK m => HashSet KeyEvent -> KeyPred -> m ()
   go pressed isMyRelease = hookF InputHook $ \e ->
     if
       | isMyRelease e -> do
@@ -269,13 +269,13 @@ aroundWhenAlone outer inner = onPress' (around outer inner) $ do
         when (null pressed) $ runAction $ outer^.releaseAction
         pure Catch
       | isPress e -> do
-        let pressed' = S.insert (e^.keycode) pressed
+        let pressed' = S.insert (releaseFor e) pressed
         when (null pressed) $ runAction $ outer^.releaseAction
         go pressed' isMyRelease
         pure NoCatch
       | otherwise -> do -- some release
-        let pressed' = S.delete (e^.keycode) pressed
-        let shouldPressOuter = S.member (e^.keycode) pressed && null pressed'
+        let pressed' = S.delete e pressed
+        let shouldPressOuter = S.member e pressed && null pressed'
         inject e
         when shouldPressOuter . after 3 $ runAction $ outer^.pressAction
         await isRelease $ \_ -> go pressed' isMyRelease $> NoCatch
@@ -290,7 +290,7 @@ aroundNext ::
   -> Button -- ^ The resulting 'Button'
 aroundNext b = onPress $ await isPress $ \e -> do
   runAction $ b^.pressAction
-  await (isReleaseOf $ e^.keycode) $ \_ -> do
+  await (== releaseFor e) $ \_ -> do
     runAction $ b^.releaseAction
     pure NoCatch
   pure NoCatch
@@ -305,7 +305,7 @@ aroundNextTimeout ::
   -> Button       -- ^ The resulting button
 aroundNextTimeout d b t = onPress $ within d (pure isPress) (tap t) $ \trig -> do
   runAction $ b^.pressAction
-  await (isReleaseOf $ trig^.event.keycode) $ \_ -> do
+  await (== releaseFor (trig^.event)) $ \_ -> do
     runAction $ b^.releaseAction
     pure NoCatch
   pure NoCatch
@@ -372,25 +372,25 @@ beforeAfterNext :: Button -> Button -> Button
 beforeAfterNext b a = onPress $ do
   tap b
   await isPress $ \e -> do
-    await (isReleaseOf $ e^.keycode) $ \_ -> do
+    await (== releaseFor e) $ \_ -> do
       tap a
       pure NoCatch
     pure NoCatch
 
 
-data ReleaseDecision = TapSelf | HoldOther | WaitForRelease [Keycode]
+data ReleaseDecision = TapSelf | HoldOther | WaitForRelease [KeyEvent]
 
 -- Only releases of keys pressed since this button went down can trigger a hold.
-releaseDecision :: KeyPred -> [Keycode] -> KeyEvent -> ReleaseDecision
+releaseDecision :: KeyPred -> [KeyEvent] -> KeyEvent -> ReleaseDecision
 releaseDecision ownRelease keys e
   | ownRelease e          = TapSelf
   | isPress e             = WaitForRelease (code : keys)
   | code `elem` keys      = HoldOther
   | otherwise             = WaitForRelease keys
-  where code = e^.keycode
+  where code = releaseFor e
 
-handleRelease :: MonadK m => Button -> Button -> ([Keycode] -> m ())
-              -> [Keycode] -> KeyEvent -> m Catch
+handleRelease :: MonadK m => Button -> Button -> ([KeyEvent] -> m ())
+              -> [KeyEvent] -> KeyEvent -> m Catch
 handleRelease t h resume keys e = do
   ownRelease <- matchMy Release
   case releaseDecision ownRelease keys e of
@@ -403,7 +403,7 @@ handleRelease t h resume keys e = do
 tapNextRelease :: Button -> Button -> Button
 tapNextRelease t h = onPress' t $ hold True *> go []
   where
-    go :: MonadK m => [Keycode] -> m ()
+    go :: MonadK m => [KeyEvent] -> m ()
     go keys = hookF InputHook (handleRelease t h go keys)
 
 -- | Like 'tapNextRelease', but press the timeout button (defaulting to the
@@ -414,7 +414,7 @@ tapHoldNextRelease ms t h mtb = onPress' t $ do
   go ms []
   where
 
-    go :: MonadK m => Milliseconds -> [Keycode] ->  m ()
+    go :: MonadK m => Milliseconds -> [KeyEvent] ->  m ()
     go ms' ks = tHookF InputHook ms' onTimeout $ \r ->
       handleRelease t h (go (ms' - r^.elapsed)) ks (r^.event)
 
