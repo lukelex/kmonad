@@ -1102,10 +1102,18 @@
   xcp (tap-hold-next 400 esc ctl)
 )
 
+;; On multi-overlay tap R (`macro-record`), type U I, then tap T
+;; (`macro-stop`). Tap Y (`macro-play`) to replay the recorded keys.
+;; The recording stays in memory until replaced or KMonad exits.
+(defalias
+  rec1 (macro-record 1)
+  stop1 (macro-stop)
+  play1 (macro-play 1))
+
 ;; Some of the buttons used here are defined in the next section
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
-  _    @osh @onu @ocl _    _    _    _    _    _    _    _    _    _
+  _    @osh @onu @ocl @rec1 @stop1 @play1 _ _  _    _    _    _    _
   @thn @act _    @dalt @af _    @qh  _    @rk  @seqs _   _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh

@@ -28,6 +28,7 @@ import KMonad.Prelude
 import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.DynamicMacro as Macro
 import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
@@ -302,6 +303,9 @@ needsState KRepeat = True
 needsState (KAutoShift _ _) = True
 needsState (KAlternateRepeat _) = True
 needsState (KCapsWord _) = True
+needsState KMacroRecord{} = True
+needsState KMacroPlay{} = True
+needsState KMacroStop = True
 needsState _ = False
 
 usesButton :: (DefButton -> Bool) -> KExpr -> Bool
@@ -488,6 +492,9 @@ joinButton ns als =
     KEmit c -> ret $ emitB c
     KRepeat -> ret $ repeatButton O.Same
     KCapsWord ms -> ret $ capsWord ms
+    KMacroRecord n -> ret $ onPress (dynamicMacro (Macro.Record n))
+    KMacroPlay n timed -> ret $ onPress (dynamicMacro (Macro.Play n timed))
+    KMacroStop -> ret $ onPress (dynamicMacro Macro.Stop)
     KOneShotMod k ms
       | O.modifier k -> ret (oneShot (Shot.Mod k) ms)
       | otherwise -> throwError InvalidOneShotMod

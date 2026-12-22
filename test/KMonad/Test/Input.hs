@@ -7,6 +7,7 @@ import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types (CfgToken(..))
 import KMonad.Keyboard
 import KMonad.Prelude
+import qualified RIO.List as L
 import KMonad.Test.Config (cfg)
 import Test.Hspec
 
@@ -34,7 +35,10 @@ checkConfigured configure delayBeforeRelease text steps expected = do
               threadDelay delayBeforeRelease
             writeIORef input es $> e
           Left e:es -> do
-            atomically $ readTVar observed >>= \xs -> unless (e `elem` xs) retrySTM
+            atomically $ do
+              xs <- readTVar observed
+              unless (e `elem` xs) retrySTM
+              writeTVar observed (L.delete e xs)
             writeIORef input es
             receive
     source <- mkKeySource (pure ()) pure (const receive)

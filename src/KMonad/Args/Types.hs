@@ -64,6 +64,9 @@ data DefButton
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
   | KCapsWord Word64
+  | KMacroRecord Int
+  | KMacroPlay Int Bool
+  | KMacroStop
   | KOneShotMod Keycode Word64
   | KOneShotLayer LayerTag Word64
   | KOneShotCancel

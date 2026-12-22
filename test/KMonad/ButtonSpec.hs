@@ -24,6 +24,7 @@ instance MonadK Sim where
   myBinding = pure KeyA
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected Caps Word"
+  dynamicMacro _ = error "unexpected dynamic macro"
 
 instance MonadKIO Sim where
   emit = record . Output

@@ -57,6 +57,17 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Dynamic macros
+
+Tap A to record, type J and K, then tap S to stop. Tap D to replay J and K.
+
+```lisp
+(defsrc a s d j k)
+(deflayer base (macro-record 1) (macro-stop) (macro-play 1) j k)
+```
+
+See [Dynamic macros](doc/quick-reference.md#dynamic-macros) for timing and limits.
+
 #### One-shot modifiers and layers
 
 Tap A then J for Shift+J, or tap S then J for Left. Tap A and S before

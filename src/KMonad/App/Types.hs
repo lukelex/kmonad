@@ -134,6 +134,26 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
+  dynamicMacro cmd = view outputState >>= \case
+    Nothing -> throwString "Dynamic macros require output tracking"
+    Just ref -> do
+      current <- readIORef ref
+      let (next,events,timer) = O.macro cmd current
+      writeIORef ref $! next
+      mapM_ sendResolved events
+      for_ timer $ \(ms,tick) -> do
+        start <- liftIO getMonotonicTimeNSec
+        let deadline = start + ms * 1000000
+            schedule delayMs = tHookF InputHook delayMs (dynamicMacro tick) $ \_ -> do
+              -- Input hooks are single-use. Keep the original deadline
+              -- across live typing and retire cancelled timers promptly.
+              active <- O.awaiting tick <$> readIORef ref
+              when active $ do
+                now <- liftIO getMonotonicTimeNSec
+                if now >= deadline then dynamicMacro tick
+                  else schedule (fromIntegral ((deadline - now + 999999) `div` 1000000))
+              pure NoCatch
+        schedule (fromIntegral ms)
   boundStroke e = routeStroke False (bindingEvent Press) e
   startLeader plan = view leaderGate >>= \case
     Nothing -> throwString "Leader requires input recognition"
@@ -190,8 +210,8 @@ sendOutput :: (HasAppEnv e, HasLogFunc e) => O.Intent -> RIO e ()
 {-# INLINE sendOutput #-}
 sendOutput intent = view outputState >>= \case
   Nothing -> case intent of
-    O.Raw e -> send e
-    O.Stroke e -> send e
+    O.Raw e -> sendResolved e
+    O.Stroke e -> sendResolved e
     _ -> throwString "This button requires output tracking"
   Just ref -> do
     current <- readIORef ref
@@ -201,11 +221,13 @@ sendOutput intent = view outputState >>= \case
     let (next,events) = O.resolve now intent current
     at <- view pressTime
     writeIORef ref $! maybe next (\t -> O.recordTyping t intent next) at
-    mapM_ send events
-  where
-    send e = do
-      logDebug $ "Scheduling emit: " <> display e
-      view outVar >>= atomically . flip putTMVar e
+    mapM_ sendResolved events
+
+{-# INLINE sendResolved #-}
+sendResolved :: (HasAppEnv e, HasLogFunc e) => KeyEvent -> RIO e ()
+sendResolved e = do
+  logDebug $ "Scheduling emit: " <> display e
+  view outVar >>= atomically . flip putTMVar e
 
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink

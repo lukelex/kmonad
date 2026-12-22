@@ -106,6 +106,7 @@ library
       KMonad.Model.Keymap
       KMonad.Model.Output
       KMonad.Model.OneShot
+      KMonad.Model.DynamicMacro
       KMonad.Model.Override
       KMonad.Model.Sluice
       KMonad.Gesture
@@ -241,6 +242,7 @@ test-suite spec
       KMonad.PipelineSpec
       KMonad.OutputSpec
       KMonad.OneShotSpec
+      KMonad.DynamicMacroSpec
       KMonad.OverrideSpec
       KMonad.PlatformSpec
       KMonad.TimeSpec

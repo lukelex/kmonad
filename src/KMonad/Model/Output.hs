@@ -2,9 +2,10 @@
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
-  , recordTyping, recentTyping, modifierDown ) where
+  , recordTyping, recentTyping, modifierDown, macro, awaiting ) where
 
 import KMonad.Keyboard
+import qualified KMonad.Model.DynamicMacro as D
 import KMonad.Prelude
 import qualified RIO.Map as M
 import qualified RIO.Set as S
@@ -32,10 +33,11 @@ data Output = Output
   , wordMode :: !(Maybe WordMode)
   , shifted :: !(Set Keycode)
   , lastTyping :: !(Maybe Word64)
+  , deck :: !D.Deck
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck
 
 modifier :: Keycode -> Bool
 modifier k = k `elem` [KeyLeftCtrl,KeyRightCtrl,KeyLeftShift,KeyRightShift,
@@ -54,6 +56,7 @@ opposite custom mods k = M.lookup k custom <|> L.lookup k defaults
 -- Idle expiry is checked on demand. Neither a timer nor an idle callback
 -- should lift Shift in the middle of a held letter.
 needsTime :: Intent -> Output -> Bool
+needsTime _ state | D.recording (deck state) = True
 needsTime (CapsWord _) _ = True
 needsTime (Stroke e) state = isPress e && isJust (wordMode state)
 needsTime _ _ = False
@@ -120,7 +123,33 @@ releaseClaims keys state =
 
 -- Time is monotonic milliseconds. A zero interval disables idle expiry.
 resolve :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
-resolve now intent state = case intent of
+resolve now intent state
+  | D.recording (deck state) =
+      let (next,events) = resolveStroke now intent state
+      in (next { deck = foldl' (D.capture now) (deck state) events },events)
+  | otherwise = resolveStroke now intent state
+
+-- Playback shares claims with Repeat and Caps Word, without changing
+-- physical ownership, replacing history or recursively recording.
+macro :: D.Command -> Output -> (Output,[KeyEvent],Maybe (Word64,D.Command))
+macro cmd state =
+  let (next,events,timer) = D.control cmd (deck state)
+      step (s,rev) e
+        | isPress e =
+            let k = e^.keycode
+                s' = s { claims = M.insertWith (+) k 1 (claims s) }
+            in (s',if down s k then rev else e:rev)
+        | otherwise =
+            let (s',out) = releaseClaims [e^.keycode] s
+            in (s',out <> rev)
+      (result,backwards) = foldl' step (state,[]) events
+  in (result { deck = next },reverse backwards,timer)
+
+awaiting :: D.Command -> Output -> Bool
+awaiting token = D.awaiting token . deck
+
+resolveStroke :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
+resolveStroke now intent state = case intent of
   CapsWord ms -> setShifted S.empty state { wordMode = case current of
     Nothing -> Just (WordMode ms now)
     Just _ -> Nothing }

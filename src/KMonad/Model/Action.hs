@@ -62,6 +62,7 @@ import KMonad.Prelude hiding (timeout)
 
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.DynamicMacro as Macro
 import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
@@ -184,6 +185,7 @@ class MonadKIO m => MonadK m where
   hasModifier = pure False
   repeatStroke :: Switch -> O.Repeat -> m ()
   toggleCapsWord :: Word64 -> m ()
+  dynamicMacro :: Macro.Command -> m ()
 
 -- | Type alias for `any monad that can perform MonadK actions`
 type AnyK a = forall m. MonadK m => m a

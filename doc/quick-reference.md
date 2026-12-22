@@ -14,6 +14,7 @@
 - [Retro Tapping](#retro-tapping)
 - [Leader Key](#leader-key)
 - [One-shots](#one-shots)
+- [Dynamic macros](#dynamic-macros)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -172,6 +173,29 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Dynamic macros
+
+```lisp
+(defsrc a s d f g j k)
+(deflayer base (macro-record 1) (macro-stop) (macro-play 1)
+               (macro-record 2) (macro-play 2 :timed true) j k)
+```
+
+Tap A for `macro-record`, type J and K, then tap S for `macro-stop`.
+Tap D for `macro-play`. F and G use a second slot with timed playback.
+Both slots are memory-only. Avoid recording passwords.
+
+- Recording captures resolved key presses and releases, including modifiers.
+  Playback skips bindings, commands, overrides and Repeat history. Keys held
+  before recording are excluded. Stop closes any remaining holds in the clip.
+- Stop saves the take, even if empty. Starting another recording discards
+  the unfinished take. Exceeding 512 presses discards it too, preserving the
+  previous slot. Playback requests during recording are ignored.
+- Default playback queues the clip at normal output speed. `:timed true`
+  preserves gaps up to 60 seconds each, starting at the first press. Live
+  input can interleave. Stop or start another recording to cancel pending
+  events and release playback holds. Already queued events cannot be recalled.
 
 # One-shots
 
