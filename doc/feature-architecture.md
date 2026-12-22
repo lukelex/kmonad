@@ -364,6 +364,17 @@ Y. It then clears the lock by name and checks the opposite release order:
 unlocking during a hold must leave the overlay active until release. The
 sink checks all eight outputs, including both returns to the base layer.
 
+### One-shot regression benchmark
+
+```
+cabal bench typing --benchmark-options='one-shot 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round stacks Shift and a navigation layer, locks Shift with a double
+tap, cancels it and holds the navigation layer across two keys. The sink
+checks all 16 transitions, including the plain strokes after consumption
+and release. The probe times B through shifted Y on the navigation layer.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates

@@ -247,7 +247,22 @@ lockInput = chord KeyA KeyS <> tap KeyB <> tap KeyD <> tap KeyJ <> tap KeyD
          <> [mkPress KeyA] <> tap KeyS <> tap KeyJ <> [mkRelease KeyA] <> tap KeyJ
 lockOutput = concatMap tap [KeyY,KeyJ,KeyLeft,KeyJ]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock deriving Eq
+shotConfig :: Text
+shotConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a s d b j k)"
+  , "(deflayer base (one-shot-mod lsft) (one-shot-layer nav) (one-shot-cancel) b j k)"
+  , "(deflayer nav _ _ _ y left right)"
+  ]
+
+shotInput, shotOutput :: [KeyEvent]
+shotInput = concatMap tap [KeyA,KeyS,KeyB,KeyJ,KeyA,KeyA,KeyK,KeyD] <>
+  [mkPress KeyS] <> tap KeyJ <> tap KeyK <> [mkRelease KeyS] <> tap KeyJ
+shotOutput = chord KeyLeftShift KeyY <> tap KeyJ <> chord KeyLeftShift KeyK <>
+  concatMap tap [KeyLeft,KeyRight,KeyJ]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots deriving Eq
 
 main :: IO ()
 main = do
@@ -280,18 +295,20 @@ run args = do
         "leader" -> pure (k, x, m, Leader)
         "tri-layer" -> pure (k, x, m, Tri)
         "layer-lock" -> pure (k, x, m, Lock)
+        "one-shot" -> pure (k, x, m, Shots)
         "retro-tap" | k `mod` 100 == 0 -> pure (k, x, m, Retro)
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift, retro-tap and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Shots = shotConfig
              | mode == Lock = lockConfig
              | mode == Tri = triConfig
              | mode == Leader = leaderConfig
@@ -332,6 +349,7 @@ run args = do
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Shots = shotInput
                    | mode == Lock = lockInput
                    | mode == Tri = triInput
                    | mode == Leader = leaderInput
@@ -345,6 +363,7 @@ run args = do
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Shots = shotOutput
                     | mode == Lock = lockOutput
                     | mode == Tri = triOutput
                     | mode == Leader = leaderOutput
