@@ -1,7 +1,7 @@
 -- | Resolve modifier-dependent key replacements before Caps Word and
 -- repeat history. Only ordinary input strokes enter this module.
 module KMonad.Model.Override
-  ( Mod(..), Rule(..), Overrides, compile, apply, scoped ) where
+  ( Mod(..), Rule(..), Overrides, compile, apply, applyRaw, scoped ) where
 
 import KMonad.Keyboard
 import KMonad.Model.Output (modifier)
@@ -59,6 +59,14 @@ visible state = case pressed state of
   Pressed _ _ _ masked added : _ ->
     L.nub (filter (`notElem` concatMap members masked) (physical state) <> added)
   [] -> L.nub (physical state)
+
+-- Explicit press-only buttons can be tapped repeatedly without a matching
+-- release. They set modifier state rather than acquiring another hold.
+applyRaw :: LayerTag -> KeyEvent -> KeyEvent -> Overrides -> (Overrides,[KeyEvent])
+applyRaw layer owner e state
+  | isPress e && e^.keycode `elem` physical state = (state,[])
+  | isRelease e && e^.keycode `notElem` physical state = (state,[e | e^.keycode `notElem` visible state])
+  | otherwise = apply layer owner e state
 
 apply :: LayerTag -> KeyEvent -> KeyEvent -> Overrides -> (Overrides,[KeyEvent])
 apply layer owner e state

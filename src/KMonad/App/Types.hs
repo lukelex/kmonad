@@ -19,6 +19,7 @@ import KMonad.Keyboard.IO
 import KMonad.Model.Action
 import KMonad.Model.Button
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Override as Override
 import KMonad.Model.Combo (Combos)
 import qualified RIO.Vector.Boxed as V
 import KMonad.Model.BEnv
@@ -58,6 +59,7 @@ data AppCfg = AppCfg
   , _keyOutDelay  :: Maybe Milliseconds -- ^ How long to wait after each key event outputted
   , _comboCfg :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   , _trackOutput :: Bool
+  , _overrideCfg :: Maybe Override.Overrides
   }
 makeClassy ''AppCfg
 
@@ -83,6 +85,7 @@ data AppEnv = AppEnv
   , _outHooks   :: Hs.Hooks
   , _outVar     :: TMVar KeyEvent
   , _outputState :: Maybe (IORef O.Output)
+  , _overrideState :: Maybe (IORef Override.Overrides)
   }
 makeClassy ''AppEnv
 
@@ -118,6 +121,25 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
+  boundStroke e = routeStroke False (bindingEvent Press) e
+
+-- Evaluate each original stroke once. A replacement bypasses matching and
+-- is the stroke observed by Caps Word and repeat history.
+routeStroke :: (HasAppEnv e, HasLogFunc e)
+  => Bool -> RIO e KeyEvent -> KeyEvent -> RIO e ()
+routeStroke raw owner e = view overrideState >>= \case
+  Nothing -> sendOutput (kind e)
+  Just ref -> do
+    source <- owner
+    current <- readIORef ref
+    layer <- if Override.scoped current && isPress e
+      then view keymap >>= Km.topLayer
+      else pure mempty
+    let route = if raw then Override.applyRaw else Override.apply
+        (next,events) = route layer source e current
+    writeIORef ref $! next
+    mapM_ (sendOutput . kind) events
+  where kind = if raw then O.Raw else O.Stroke
 
 -- Output decisions run on the input loop before handing events to the
 -- existing paced writer. A repeat never calls stroke recursively.
@@ -143,8 +165,9 @@ sendOutput intent = view outputState >>= \case
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink
   {-# INLINE emit #-}
-  emit = sendOutput . O.Raw
-  stroke = sendOutput . O.Stroke
+  emit e | O.modifier (e^.keycode) = routeStroke True (pure e) e
+         | otherwise = sendOutput (O.Raw e)
+  stroke e = routeStroke False (pure (set switch Press e)) e
   -- emit e = view keySink >>= flip emitKey e
 
   -- Pausing is a simple IO action

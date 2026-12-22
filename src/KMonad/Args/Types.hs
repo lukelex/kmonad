@@ -43,6 +43,7 @@ import KMonad.Prelude
 
 import KMonad.Model.Button
 import KMonad.Model.Combo (Combos)
+import qualified KMonad.Model.Override as Override
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -132,6 +133,7 @@ data CfgToken = CfgToken
   , _ksd   :: Maybe Int                         -- ^ Output delay between keys
   , _combos :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   , _needsHistory :: Bool
+  , _overridePlan :: Maybe Override.Overrides
   }
 makeClassy ''CfgToken
 
@@ -229,6 +231,7 @@ data KExpr
   | KDefLayer DefLayer
   | KDefAlias DefAlias
   | KDefCombo Int (Maybe LayerTag) [([Keycode], DefButton)]
+  | KDefOverride [Override.Rule]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

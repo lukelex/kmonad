@@ -160,7 +160,7 @@ emitButtons :: V.Vector Button
 emitButtons = V.fromList (map emitButton [minBound .. maxBound])
 
 emitButton :: Keycode -> Button
-emitButton c = mkButton (stroke (mkPress c)) (stroke (mkRelease c))
+emitButton c = mkButton (boundStroke (mkPress c)) (boundStroke (mkRelease c))
 
 repeatButton :: O.Repeat -> Button
 repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kind)

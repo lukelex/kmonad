@@ -43,6 +43,8 @@ import KMonad.Prelude hiding (try, bool)
 
 import KMonad.Parsing
 import KMonad.Args.Types
+import qualified KMonad.Model.Override as Override
+import qualified KMonad.Model.Output as Output
 import KMonad.Keyboard
 import KMonad.Keyboard.ComposeSeq
 
@@ -191,7 +193,26 @@ exprP = paren . choice $
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
   , sexpr "defcombo"  $ KDefCombo <$> numP <*> optarg'P "layer" word
       <*> some ((,) <$> paren (some keycodeP) <*> buttonP)
+  , sexpr "defoverride" $ do
+      scope <- optarg'P "layer" word
+      KDefOverride <$> some (overrideP scope)
   ]
+
+-- Trigger groups accept either side; replacement modifiers must identify
+-- concrete keys to send. Leave the final non-modifier for keycodeP.
+overrideP :: Maybe Text -> Parser Override.Rule
+overrideP scope = do
+  (mods,source) <- paren ((,) <$> some triggerMod <*> keycodeP)
+  (extra,target) <- paren ((,) <$> some exactMod <*> keycodeP) <|> (([],) <$> keycodeP)
+  pure (Override.Rule scope mods source extra target)
+  where
+    triggerMod = fromNamed [("shift",Override.Shift),("ctrl",Override.Ctrl),
+                            ("alt",Override.Alt),("meta",Override.Meta)]
+      <|> (Override.Exact <$> exactMod)
+    exactMod = try $ do
+      k <- keycodeP
+      guard (Output.modifier k)
+      pure k
 
 --------------------------------------------------------------------------------
 -- $but

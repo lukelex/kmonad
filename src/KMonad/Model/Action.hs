@@ -163,6 +163,8 @@ class MonadKIO m => MonadK m where
   myBinding  :: m Keycode
   bindingEvent :: Switch -> m KeyEvent
   bindingEvent s = mkKeyEvent s <$> myBinding
+  boundStroke :: KeyEvent -> m ()
+  boundStroke = stroke
   repeatStroke :: Switch -> O.Repeat -> m ()
   toggleCapsWord :: Word64 -> m ()
 

@@ -110,6 +110,7 @@ initAppEnv cfg = do
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
   history <- if cfg^.trackOutput then Just <$> newIORef O.emptyOutput else pure Nothing
+  overrides <- traverse newIORef (cfg^.overrideCfg)
   ohk <- Hs.mkHooks $ toESrc otv
 
   -- Setup thread to read from outHooks and emit to keysink
@@ -137,6 +138,7 @@ initAppEnv cfg = do
     , _outHooks  = ohk
     , _outVar    = otv
     , _outputState = history
+    , _overrideState = overrides
     }
 
 --------------------------------------------------------------------------------

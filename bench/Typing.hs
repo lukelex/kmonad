@@ -209,7 +209,7 @@ run args = do
           when (null rest) $ atomically $ putTMVar done (n+1)
         _ -> throwString $ "output " <> show n <> ": expected " <>
           show (listToMaybe remaining) <> ", got " <> show actual
-    let app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg)
+    let app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg)
     start <- liftIO getMonotonicTimeNSec
     total <- either (const (throwString "loop exited early")) pure =<<
       race (runApp app) (atomically $ takeTMVar done)

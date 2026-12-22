@@ -49,6 +49,7 @@ loadConfig cmd = do
     , _keyOutDelay  = fromIntegral <$> _ksd cgt
     , _comboCfg     = _combos cgt
     , _trackOutput  = _needsHistory cgt
+    , _overrideCfg  = _overridePlan cgt
     }
 
 

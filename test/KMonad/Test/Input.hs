@@ -43,7 +43,7 @@ checkConfigured configure delayBeforeRelease text steps expected = do
       atomically $ do
         modifyTVar' observed (e:)
         when (e == mkRelease KeyZ) $ putTMVar done ()
-    let app = AppCfg sink source (_km c) (_fstL c) False False 0 Nothing (_combos c) (_needsHistory c)
+    let app = AppCfg sink source (_km c) (_fstL c) False False 0 Nothing (_combos c) (_needsHistory c) (_overridePlan c)
     race (runApp (configure app)) (atomically $ takeTMVar done)
   result `shouldBe` Just (Right ())
   reverse <$> readIORef output `shouldReturn` (expected <> tap KeyZ)

@@ -27,6 +27,7 @@ where
 import KMonad.Prelude
 import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
 import KMonad.Util
 
@@ -87,11 +88,13 @@ data JoinError
   | NotAKeycode      DefButton
   | InvalidCombo Text
   | InvalidAlternate
+  | InvalidOverride Text
 
 instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
+    InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
     MissingBlock      t   -> "Missing at least 1 block of type: "    <> T.unpack t
     DuplicateAlias    t   -> "Multiple aliases of the same name: "   <> T.unpack t
@@ -206,6 +209,13 @@ joinConfig' = do
   let lys = extract _KDefLayer es
   let srcs = extract _KDefSrc es
   (km, fl, combos') <- joinKeymap srcs als lys
+  overrides <- case concat (extract _KDefOverride es) of
+    [] -> pure Nothing
+    rules -> do
+      let names = S.fromList (map _layerName lys)
+      for_ rules $ \(Override.Rule scope _ _ _ _) -> for_ scope $ \name ->
+        unless (S.member name names) $ throwError (MissingLayer name)
+      Just <$> either (throwError . InvalidOverride) pure (Override.compile rules)
 
   pure $ CfgToken
     { _snk   = o
@@ -217,6 +227,7 @@ joinConfig' = do
     , _ksd   = ksd
     , _combos = combos'
     , _needsHistory = any usesOutputState es
+    , _overridePlan = overrides
     }
 
 -- Inspect nested buttons once at configuration time. Aliases are inspected
