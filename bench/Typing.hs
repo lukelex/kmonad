@@ -262,7 +262,19 @@ shotInput = concatMap tap [KeyA,KeyS,KeyB,KeyJ,KeyA,KeyA,KeyK,KeyD] <>
 shotOutput = chord KeyLeftShift KeyY <> tap KeyJ <> chord KeyLeftShift KeyK <>
   concatMap tap [KeyLeft,KeyRight,KeyJ]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots deriving Eq
+dynamicConfig :: Text
+dynamicConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a s b j k h d)"
+  , "(deflayer base (macro-record 1) (macro-stop) y j k lsft (macro-play 1))"
+  ]
+
+dynamicInput, dynamicOutput :: [KeyEvent]
+dynamicInput = tap KeyA <> chord KeyH KeyJ <> concatMap tap [KeyK,KeyS,KeyD,KeyB]
+dynamicOutput = concat (replicate 2 (chord KeyLeftShift KeyJ <> tap KeyK)) <> tap KeyY
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic deriving Eq
 
 main :: IO ()
 main = do
@@ -296,12 +308,13 @@ run args = do
         "tri-layer" -> pure (k, x, m, Tri)
         "layer-lock" -> pure (k, x, m, Lock)
         "one-shot" -> pure (k, x, m, Shots)
+        "dynamic-macro" -> pure (k, x, m, Dynamic)
         "retro-tap" | k `mod` 100 == 0 -> pure (k, x, m, Retro)
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift, retro-tap and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
@@ -309,6 +322,7 @@ run args = do
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
              | mode == Shots = shotConfig
+             | mode == Dynamic = dynamicConfig
              | mode == Lock = lockConfig
              | mode == Tri = triConfig
              | mode == Leader = leaderConfig
@@ -350,6 +364,7 @@ run args = do
           _ -> k
         inputRound | mode == Overlap = chords
                    | mode == Shots = shotInput
+                   | mode == Dynamic = dynamicInput
                    | mode == Lock = lockInput
                    | mode == Tri = triInput
                    | mode == Leader = leaderInput
@@ -364,6 +379,7 @@ run args = do
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
                     | mode == Shots = shotOutput
+                    | mode == Dynamic = dynamicOutput
                     | mode == Lock = lockOutput
                     | mode == Tri = triOutput
                     | mode == Leader = leaderOutput

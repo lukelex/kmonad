@@ -375,6 +375,15 @@ tap, cancels it and holds the navigation layer across two keys. The sink
 checks all 16 transitions, including the plain strokes after consumption
 and release. The probe times B through shifted Y on the navigation layer.
 
+### Dynamic macro regression benchmark
+
+```
+cabal bench typing --benchmark-options='dynamic-macro 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round replaces slot 1 with Shift+J followed by K, plays it immediately
+and probes B → Y after playback. The sink checks all 14 transitions per round.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates
