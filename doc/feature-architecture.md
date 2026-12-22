@@ -227,3 +227,18 @@ collections. Compare post-GC live bytes for retention; RSS and peak RSS also
 reflect runtime reuse across halves. For isolated processes run `simple
 1000000 0 quiet` and `soak 1000000 500 quiet` separately with the same RTS
 flags. This is accelerated sustained load, not a wall-clock endurance test.
+
+### Combo regression benchmark
+
+```
+cabal bench typing --benchmark-options='combos 100000 +RTS -N2 -T'
+```
+
+The first two runs use identical input and mappings, first without combos
+and then with unrelated rules enabled. Compare B → Y latency and throughput.
+The third run repeatedly resolves a three-key match among overlapping rules,
+a shorter match on release, a failed prefix and a separate two-key match.
+It measures from the final L press to the resulting Tab press. The 500 ms
+window avoids accidental expiry under scheduler load; every decision in this
+trace settles through input. Idle expiry is covered separately in `ComboSpec`.
+Use `overlap 100000 0 quiet` to run the third case alone.

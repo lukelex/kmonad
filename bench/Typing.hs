@@ -66,16 +66,31 @@ simpleConfig :: Text
 simpleConfig = unlines
   [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
   , " fallthrough true key-seq-delay 0)"
-  , "(defsrc a b c d e g)"
-  , "(deflayer base x y c d e g)"
+  , "(defsrc a b c d e g j k l m n o p q r s)"
+  , "(deflayer base x y c d e g j k l m n o p q r s)"
   ]
 
-data Mode = Plain | Profile | Soak | Simple deriving Eq
+comboRules :: Text
+comboRules = unlines
+  [ "(defcombo 500 (j k) esc (j k l) tab"
+  , " (j k m) a (j k n) b (j k o) c (j k p) d"
+  , " (j k q) e (j k r) f (j k s) g (m n) space)"
+  ]
+
+-- Longest match, shorter match on release, failed prefix, disjoint chord.
+chords, chordOutput :: [KeyEvent]
+chords = concatMap (\ks -> map mkPress ks <> map mkRelease ks)
+  [[KeyJ,KeyK,KeyL],[KeyK,KeyJ],[KeyJ],[KeyN,KeyM]]
+chordOutput = concatMap tap [KeyTab,KeyEsc,KeyJ,KeySpace]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap deriving Eq
 
 main :: IO ()
 main = do
   args <- getArgs
   case args of
+    ["combos",n] -> forM_ ["simple","unrelated","overlap"] $ \kind ->
+      run [kind,n,"0","quiet"]
     ["long",n] -> do
       run ["simple",n,"0","quiet"]
       run ["soak",n,"500","quiet"]
@@ -90,34 +105,42 @@ run args = do
       case kind of
         "profile" -> pure (k, x, m, Profile)
         "simple" | k `mod` 100 == 0 -> pure (k, x, m, Simple)
+        "unrelated" -> pure (k, x, m, Unrelated)
+        "overlap" -> pure (k, x, m, Overlap)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "expected profile or soak (soak rounds must be a multiple of 100)"
-    _ -> fail "expected rounds, long rounds, or simple|profile|soak rounds extra-layers quiet|warn|debug"
-  putStrLn $ (if mode == Simple then "simple" else "complex") <> ", extra layers: " <> show layers
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap]
+  putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
-    else probes rounds
+    else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
-    let base = if mode == Simple then simpleConfig else config
+    let base | mode == Simple = simpleConfig
+             | baseline = simpleConfig <> comboRules
+             | otherwise = config
     cfg <- either (throwString . show) joinConfigIO (parseTokens (base <> extraLayers layers))
     held <- newEmptyTMVarIO
     -- Buffered X must follow Escape. Wait for the actual hold action before
     -- releasing I, so the test never relies on a sleep to simulate a hold.
     let timed = [mkPress KeyH] <> tap KeyA <> [mkRelease KeyH] <> tap KeyI
         output = tap KeyEsc <> tap KeyX <> tap KeyRightCtrl
-        timers | mode == Simple = 0
+        timers | baseline = 0
                | mode == Soak = rounds `div` 100
                | otherwise = min rounds 1000
         stream chunk extra nested
           | mode == Soak = concat (replicate timers (concat (replicate 100 chunk) <> extra <> nested)) <> tap KeyF12
           | otherwise = concat (replicate rounds chunk) <> concat (replicate timers extra) <> tap KeyF12
-        keys = rounds * 10 + timers * (if mode == Soak then 6 else 3) + 1
+        keys = rounds * (length inputRound `div` 2) + timers * (if mode == Soak then 6 else 3) + 1
         remap e = e & keycode %~ \k -> case k of
           KeyA -> KeyX
           KeyB -> KeyY
           _ -> k
-        wantedRound = if mode == Simple then map remap typed else expected
-    inputs <- newIORef (map record (stream typed timed overlap))
+        inputRound = if mode == Overlap then chords else typed
+        wantedRound | mode == Overlap = chordOutput
+                    | baseline = map remap typed
+                    | otherwise = expected
+    inputs <- newIORef (map record (stream inputRound timed overlap))
     outputs <- newIORef (stream wantedRound output overlapOutput)
     count <- newIORef (0 :: Int)
     done <- newEmptyTMVarIO

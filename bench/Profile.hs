@@ -44,10 +44,10 @@ memory n = do
   forM_ (lines status) $ \line ->
     when (any (`T.isPrefixOf` line) ["VmRSS:", "VmHWM:"]) $ putStrLn (unpack line)
 
--- B -> Y occurs exactly once per round. A bounded queue pairs timestamps
+-- The selected mapping occurs exactly once per round. A bounded queue pairs timestamps
 -- across the receiver and emitter without retaining the event history.
-probes :: Int -> IO (KeyEvent -> IO (), KeyEvent -> IO (), IO ())
-probes rounds = do
+probes :: Int -> Keycode -> Keycode -> IO (KeyEvent -> IO (), KeyEvent -> IO (), IO ())
+probes rounds fromKey toKey = do
   timestamps <- newEmptyTMVarIO
   histogram <- newIORef M.empty
   window <- newIORef M.empty
@@ -58,9 +58,9 @@ probes rounds = do
         pure (t,stats)
   previous <- newIORef Nothing
   samples <- newIORef 0
-  let input e = when (e == mkPress KeyB) $
+  let input e = when (e == mkPress fromKey) $
         getMonotonicTimeNSec >>= atomically . putTMVar timestamps
-      output e = when (e == mkPress KeyY) $ do
+      output e = when (e == mkPress toKey) $ do
         now <- getMonotonicTimeNSec
         start <- atomically $ takeTMVar timestamps
         let micros = (now - start) `div` 1000
