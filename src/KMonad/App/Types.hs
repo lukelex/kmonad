@@ -17,6 +17,8 @@ import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Model.Action
 import KMonad.Model.Button
+import KMonad.Model.Combo (Combos)
+import qualified RIO.Vector.Boxed as V
 import KMonad.Model.BEnv
 import KMonad.Util
 
@@ -52,6 +54,7 @@ data AppCfg = AppCfg
   , _allowCmd     :: Bool              -- ^ Whether shell-commands are allowed
   , _startDelay   :: Milliseconds      -- ^ How long to wait before acquiring the input keyboard
   , _keyOutDelay  :: Maybe Milliseconds -- ^ How long to wait after each key event outputted
+  , _comboCfg :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   }
 makeClassy ''AppCfg
 
@@ -60,6 +63,7 @@ makeClassy ''AppCfg
 data AppEnv = AppEnv
   { -- Stored copy of cfg
     _keAppCfg   :: AppCfg
+  , _comboBindings :: V.Vector BEnv
 
     -- General IO
   , _keLogFunc  :: LogFunc

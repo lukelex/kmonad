@@ -18,6 +18,7 @@ module KMonad.Model.Keymap
   , mkKeymap
   , layerOp
   , lookupKey
+  , topLayer
   )
 where
 
@@ -48,6 +49,11 @@ data Keymap = Keymap
   , _bindings :: IORef (M.HashMap (LayerTag, Keycode) BEnv)
   }
 makeClassy ''Keymap
+
+topLayer :: MonadIO m => Keymap -> m LayerTag
+topLayer h = do
+  m <- readIORef (h^.stack)
+  maybe (readIORef (h^.baseL)) pure (listToMaybe (m^.Ls.stack))
 
 -- | Create a 'Keymap' from a 'Keymap' of uninitialized 'Button's and a
 -- tag indicating which layer should start as the base.

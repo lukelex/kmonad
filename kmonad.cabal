@@ -96,6 +96,7 @@ library
       KMonad.Model.BEnv
       KMonad.Model.Button
       KMonad.Model.Combo
+      KMonad.Model.ComboSource
       KMonad.Model.Dispatch
       KMonad.Model.EventSrc
       KMonad.Model.Hooks

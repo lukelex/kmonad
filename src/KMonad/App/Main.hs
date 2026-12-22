@@ -27,6 +27,8 @@ import KMonad.Model
 
 
 import KMonad.Model.EventSrc
+import KMonad.Model.ComboSource
+import qualified RIO.Vector.Boxed as V
 import qualified KMonad.Model.Dispatch as Dp
 import qualified KMonad.Model.Hooks    as Hs
 import qualified KMonad.Model.Sluice   as Sl
@@ -86,12 +88,19 @@ initAppEnv cfg = do
   src <- using $ cfg^.keySourceDev
 
   -- Initialize the pull-chain components
-  dsp <- Dp.mkDispatch =<< pullToESrc "receiver_proc" (awaitKey src)
+  phl <- Km.mkKeymap (cfg^.firstLayer) (cfg^.keymapCfg)
+  (bindings,events) <- case cfg^.comboCfg of
+    Nothing -> (V.empty,) <$> pullToESrc "receiver_proc" (awaitKey src)
+    Just (plans,rules) -> do
+      bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
+        env <- initBEnv b k
+        pure (env & virtualId .~ Just i))
+      (bs,) <$> comboSource src phl plans bs
+  dsp <- Dp.mkDispatch events
   ihk <- Hs.mkHooks    $ Dp.pull  dsp
   slc <- Sl.mkSluice   $ Hs.pull  ihk
 
   -- Initialize the button environments in the keymap
-  phl <- Km.mkKeymap (cfg^.firstLayer) (cfg^.keymapCfg)
 
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
@@ -109,6 +118,7 @@ initAppEnv cfg = do
   -- emit e = view keySink >>= flip emitKey e
   pure $ AppEnv
     { _keAppCfg  = cfg
+    , _comboBindings = bindings
     , _keLogFunc = lgf
     , _keySink   = snk
     , _keySource = src
@@ -172,7 +182,11 @@ loop = do
   forever $ do
     e <- pullESrc source
     case e^.switch of
+      Press | Just i <- comboId e -> do
+        bs <- view comboBindings
+        maybe (throwString "Unknown combo") pressMapped (bs V.!? i)
       Press -> pressKey $ e^.keycode
+      Release | isJust (comboId e) -> logWarn "Unhandled combo release"
       Release -> view keymap >>= flip Km.lookupKey (e^.keycode) >>= \case
         Nothing -> pure () -- happens frequently with `fallthrough false`
         -- A layer change may have changed the binding since the press.

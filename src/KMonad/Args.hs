@@ -47,6 +47,7 @@ loadConfig cmd = do
     , _allowCmd     = _allow   cgt
     , _startDelay   = _strtDel cmd
     , _keyOutDelay  = fromIntegral <$> _ksd cgt
+    , _comboCfg     = _combos cgt
     }
 
 
