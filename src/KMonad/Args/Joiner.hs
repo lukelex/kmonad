@@ -40,6 +40,8 @@ import KMonad.Model.Action
 import KMonad.Model.Button
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
+import KMonad.Keyboard.IO.Pointer (nativePointer)
+import qualified KMonad.Model.Pointer as P
 
 #ifdef linux_HOST_OS
 import KMonad.Keyboard.IO.Linux.DeviceSource
@@ -236,7 +238,14 @@ joinConfig' = do
 
   -- Extract the IO settings
   i  <- requiredSetting cfg "input" _SIToken >>= pickInput
-  o  <- requiredSetting cfg "output" _SOToken >>= pickOutput
+  keyboard <- requiredSetting cfg "output" _SOToken >>= pickOutput
+  let pointer KMouseMove{} = True
+      pointer KMouseScroll{} = True
+      pointer KMouseButton{} = True
+      pointer _ = False
+      o | any (usesButton pointer) es =
+            \logger -> (\sink -> withPointer <$> sink <*> nativePointer) <$> keyboard logger
+        | otherwise = keyboard
   ft <- fromMaybe False <$> optionalSetting cfg "fallthrough" _SFallThrough
   al <- fromMaybe False <$> optionalSetting cfg "allow-cmd" _SAllowCmd
   ksd <- delaySetting cfg "key-seq-delay" _SKeySeqDelay (Just 1)
@@ -495,6 +504,9 @@ joinButton ns als =
     KMacroRecord n -> ret $ onPress (dynamicMacro (Macro.Record n))
     KMacroPlay n timed -> ret $ onPress (dynamicMacro (Macro.Play n timed))
     KMacroStop -> ret $ onPress (dynamicMacro Macro.Stop)
+    KMouseMove dir speed -> ret $ mouse (P.Move dir speed)
+    KMouseScroll dir -> ret $ mouse (P.Scroll dir)
+    KMouseButton b -> ret $ mouse (P.Click b)
     KOneShotMod k ms
       | O.modifier k -> ret (oneShot (Shot.Mod k) ms)
       | otherwise -> throwError InvalidOneShotMod

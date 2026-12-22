@@ -15,6 +15,8 @@ module KMonad.Keyboard.IO
     KeySink
   , mkKeySink
   , emitKey
+  , withPointer
+  , pointerSink
 
     -- * KeySource: read keyboard events from the OS
   , KeySource
@@ -26,6 +28,7 @@ where
 import KMonad.Prelude
 
 import KMonad.Keyboard.Types
+import qualified KMonad.Model.Pointer as P
 import KMonad.Util
 
 import qualified RIO.Text as T
@@ -34,7 +37,13 @@ import qualified RIO.Text as T
 -- $snk
 
 -- | A 'KeySink' sends key actions to the OS
-newtype KeySink = KeySink { emitKeyWith :: KeyEvent -> IO () }
+data KeySink = KeySink
+  { emitKeyWith :: KeyEvent -> IO ()
+  , pointerSink :: Maybe (P.Event -> IO ())
+  }
+
+withPointer :: KeySink -> (P.Event -> IO ()) -> KeySink
+withPointer sink write = sink { pointerSink = Just write }
 
 -- | Create a new 'KeySink'
 mkKeySink :: HasLogFunc e
@@ -49,7 +58,7 @@ mkKeySink o c w = do
   let close snk   = unliftIO u $ logInfo "Closing KeySink" >> c snk
   let write snk a = unliftIO u $ w snk a
         `catch` logRethrow "Encountered error in KeySink"
-  pure $ KeySink . write <$> mkAcquire open close
+  pure $ (\s -> KeySink (write s) Nothing) <$> mkAcquire open close
 
 -- | Emit a key to the OS
 emitKey :: (HasLogFunc e) => KeySink -> KeyEvent -> RIO e ()

@@ -45,6 +45,7 @@ import KMonad.Parsing
 import KMonad.Args.Types
 import qualified KMonad.Model.Override as Override
 import qualified KMonad.Model.Output as Output
+import qualified KMonad.Model.Pointer as P
 import KMonad.Keyboard
 import KMonad.Keyboard.ComposeSeq
 
@@ -343,6 +344,10 @@ keywordButtons =
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)
   , (,) "macro-stop"               $ pure KMacroStop
+  , (,) "mouse-move"               $ KMouseMove <$> direction <*> (fromMaybe 3 <$> optarg'P "speed" speed)
+  , (,) "mouse-scroll"             $ KMouseScroll <$> direction
+  , (,) "mouse-button"             $ KMouseButton <$> choice
+      [keyword' "left" P.Primary,keyword' "right" P.Secondary,keyword' "middle" P.Middle]
   , (,) "one-shot-mod"             $ KOneShotMod <$> keycodeP <*> shotTimeout
   , (,) "one-shot-layer"           $ KOneShotLayer <$> word <*> shotTimeout
   , (,) "one-shot-cancel"          $ pure KOneShotCancel
@@ -387,6 +392,12 @@ keywordButtons =
  where
   timed :: Parser [(Int, DefButton)]
   slot = keyword' "1" 1 <|> keyword' "2" 2
+  direction = choice [keyword' "left" P.Leftward,keyword' "right" P.Rightward,
+                      keyword' "up" P.Upward,keyword' "down" P.Downward]
+  speed = do
+    n <- terminated L.decimal :: Parser Integer
+    when (n < 1 || n > 64) $ fail "Mouse speed must be 1 to 64"
+    pure (fromInteger n)
   shotTimeout = fromMaybe 5000 <$> optarg'P "timeout" (do
     ms <- terminated L.decimal :: Parser Integer
     when (ms > 60000) $ fail "One-shot timeout must be 0 to 60000 ms"

@@ -30,6 +30,7 @@ module KMonad.Model.Button
   , emitB
   , repeatButton
   , capsWord
+  , mouse
   , pressOnly
   , releaseOnly
   , modded
@@ -79,6 +80,7 @@ import KMonad.Prelude
 import KMonad.Model.Action
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Pointer as P
 import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
@@ -179,6 +181,9 @@ repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kin
 -- | Toggle capitalization until the next word boundary or idle timeout.
 capsWord :: Word64 -> Button
 capsWord ms = onPress (toggleCapsWord ms)
+
+mouse :: P.Action -> Button
+mouse a = mkButton (pointerAction Press a) (pointerAction Release a)
 
 -- | A button that emits only a Press of a keycode.
 pressOnly :: Keycode -> Button

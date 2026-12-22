@@ -1110,12 +1110,19 @@
   stop1 (macro-stop)
   play1 (macro-play 1))
 
+;; On multi-overlay hold C (`mouse-button`) and V (`mouse-move`) to
+;; drag right. Tap B (`mouse-scroll`) to scroll down one step.
+(defalias
+  mcl (mouse-button left)
+  mvr (mouse-move right :speed 2)
+  msc (mouse-scroll down))
+
 ;; Some of the buttons used here are defined in the next section
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    @osh @onu @ocl @rec1 @stop1 @play1 _ _  _    _    _    _    _
   @thn @act _    @dalt @af _    @qh  _    @rk  @seqs _   _    _
-  @xtn @thp _    _    _    _    _    _    _    _    _    @xth
+  @xtn @thp _    @mcl @mvr @msc _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )
 

@@ -107,6 +107,8 @@ library
       KMonad.Model.Output
       KMonad.Model.OneShot
       KMonad.Model.DynamicMacro
+      KMonad.Model.Pointer
+      KMonad.Keyboard.IO.Pointer
       KMonad.Model.Override
       KMonad.Model.Sluice
       KMonad.Gesture
@@ -135,6 +137,7 @@ library
       KMonad.Keyboard.IO.Linux.UinputSink
     c-sources:
       c_src/keyio.c
+      c_src/pointer.c
     build-depends:
       , unix
       , hinotify
@@ -145,10 +148,12 @@ library
       KMonad.Keyboard.IO.Windows.SendEventSink
     c-sources:
       c_src/keyio_win.c
+      c_src/pointer.c
     build-depends:
       Win32
 
   if os(darwin)
+    c-sources: c_src/pointer.c
     exposed-modules:
       KMonad.Keyboard.IO.Mac.IOKitSource
       KMonad.Keyboard.IO.Mac.KextSink
@@ -172,6 +177,7 @@ library
     build-depends:
       unix
     frameworks:
+      ApplicationServices
       CoreFoundation
       IOKit
 
@@ -228,6 +234,7 @@ test-suite spec
     , time
   if os(linux)
     build-depends: cereal
+    c-sources: test/pointer_linux.c
   other-modules:
       KMonad.ArgsSpec
       KMonad.AliasSpec
@@ -243,6 +250,7 @@ test-suite spec
       KMonad.OutputSpec
       KMonad.OneShotSpec
       KMonad.DynamicMacroSpec
+      KMonad.PointerSpec
       KMonad.OverrideSpec
       KMonad.PlatformSpec
       KMonad.TimeSpec

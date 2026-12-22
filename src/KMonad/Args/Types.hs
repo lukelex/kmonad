@@ -45,6 +45,7 @@ import KMonad.Model.Button
 import KMonad.Model.Combo (Combos)
 import qualified KMonad.Model.Override as Override
 import qualified KMonad.Model.LayerRules as Rules
+import qualified KMonad.Model.Pointer as P
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -67,6 +68,9 @@ data DefButton
   | KMacroRecord Int
   | KMacroPlay Int Bool
   | KMacroStop
+  | KMouseMove P.Direction Int
+  | KMouseScroll P.Direction
+  | KMouseButton P.Button
   | KOneShotMod Keycode Word64
   | KOneShotLayer LayerTag Word64
   | KOneShotCancel

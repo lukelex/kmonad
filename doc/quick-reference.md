@@ -15,6 +15,7 @@
 - [Leader Key](#leader-key)
 - [One-shots](#one-shots)
 - [Dynamic macros](#dynamic-macros)
+- [Mouse keys](#mouse-keys)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -173,6 +174,29 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Mouse keys
+
+```lisp
+(defsrc h j k l u i spc ret)
+(deflayer base
+  (mouse-move left :speed 2) (mouse-move down) (mouse-move up) (mouse-move right)
+  (mouse-scroll up) (mouse-scroll down) (mouse-button left) (mouse-button right))
+```
+
+- `mouse-move` takes `left`, `right`, `up` or `down`. A tap sends one
+  relative step. Set `:speed` to 1–64 units per step (default 3). A hold
+  repeats about every 16 ms, increasing by the base speed every 12 ticks
+  up to four times that speed. The OS may apply additional acceleration.
+  Hold two directions to move diagonally.
+- `mouse-scroll` takes the same directions. A tap sends one wheel step;
+  holding repeats every six ticks. Horizontal scrolling depends on the app.
+- `mouse-button` accepts `left`, `right` or `middle`. Hold to drag.
+  Two bindings for the same button share a hold until both are released.
+
+Linux uses a separate uinput mouse when mouse bindings are configured.
+Windows uses SendInput; macOS uses Quartz and may require Accessibility
+permission. Mouse events bypass keyboard Repeat, one-shots and macro recording.
 
 # Dynamic macros
 

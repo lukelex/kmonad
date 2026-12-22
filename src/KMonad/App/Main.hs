@@ -29,6 +29,7 @@ import KMonad.Model
 import KMonad.Model.EventSrc
 import GHC.Clock (getMonotonicTimeNSec)
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Pointer as P
 import KMonad.Model.ComboSource
 import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.LeaderSource as Leader
@@ -125,17 +126,38 @@ initAppEnv cfg = do
   history <- if cfg^.trackOutput || cfg^.trackFlow then Just <$> newIORef O.emptyOutput else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
   memory <- if cfg^.trackQuickTap then Just <$> newIORef Nothing else pure Nothing
-  ohk <- Hs.mkHooks $ toESrc otv
+  ohk <- Hs.mkHooks $ EventSrc (takeTMVar otv) (pure . either Just (const Nothing))
 
-  -- Setup thread to read from outHooks and emit to keysink
-  launch_ "emitter_proc" $ do
-    -- FIXME: should take output of outHooks
-    -- but since 'OutputHook's are never used this doesn't matter.
-    -- Furthermore calling 'pull' on outHooks to cause stepping is needed.
-    e <- atomically . takeTMVar $ otv
-    emitKey snk e
-    -- If delay is specified, wait for it
-    for_ (cfg^.keyOutDelay) $ threadDelay . (*1000) . fromIntegral
+  -- One ordered queue preserves modifier + click and drag ordering.
+  let writeKey e = do
+        emitKey snk e
+        for_ (cfg^.keyOutDelay) $ threadDelay . (*1000) . fromIntegral
+  case pointerSink snk of
+    Nothing -> launch_ "emitter_proc" $
+      atomically (takeTMVar otv) >>= either writeKey (const (throwString "No mouse sink"))
+    Just send -> do
+      state <- newIORef P.initial
+      let cleanup = readIORef state >>= mapM_ (liftIO . send) . P.releases
+          loopWriter timer = do
+            let timeoutStep flag = readTVar flag >>= \ready ->
+                  if ready then pure Nothing else retrySTM
+            event <- atomically $ maybe retrySTM timeoutStep timer `orElse`
+              (Just <$> takeTMVar otv)
+            case event of
+              Just (Left e) -> writeKey e >> loopWriter timer
+              _ -> do
+                old <- readIORef state
+                let (next,out) = case event of
+                      Just (Right (sw,a)) -> P.change sw a old
+                      _ -> P.tick old
+                mask_ $ do
+                  writeIORef state $! next
+                  mapM_ (liftIO . send) out
+                if not (P.moving next) then loopWriter Nothing
+                  else case (event,timer) of
+                    (Just _,Just _) -> loopWriter timer
+                    _ -> registerDelay 16000 >>= loopWriter . Just
+      launch_ "emitter_proc" (loopWriter Nothing `finally` cleanup)
   -- emit e = view keySink >>= flip emitKey e
   pure $ AppEnv
     { _keAppCfg  = cfg

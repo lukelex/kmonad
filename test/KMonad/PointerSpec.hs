@@ -1,0 +1,89 @@
+{-# LANGUAGE CPP #-}
+module KMonad.PointerSpec (spec) where
+
+import KMonad.App.Types (AppCfg(..))
+import KMonad.Args.Parser (parseTokens)
+import KMonad.Keyboard
+import qualified KMonad.Model.Pointer as P
+import KMonad.Prelude
+import Prelude (iterate)
+import KMonad.Test.Input
+import Test.Hspec
+import Test.QuickCheck (property)
+#ifdef linux_HOST_OS
+import Foreign.C.Types
+
+foreign import ccall "check_pointer_frames" checkFrames :: IO CInt
+#endif
+
+spec :: Spec
+spec = do
+#ifdef linux_HOST_OS
+  it "writes signed axes, button codes and SYN_REPORT boundaries" $
+    checkFrames `shouldReturn` 0
+#endif
+  let right = P.Move P.Rightward 2
+      left = P.Move P.Leftward 2
+      up = P.Move P.Upward 3
+      button = P.Click P.Primary
+      push a = fst . P.change Press a
+      run delay text events expected = do
+        output <- newIORef []
+        let attach sink = withPointer sink (\e -> modifyIORef' output (e:))
+            configure app = app { _keySinkDev = attach <$> _keySinkDev app }
+        checkConfigured configure delay text (map Right events) expected
+        reverse <$> readIORef output
+      base = "(defsrc a s d j k z) (deflayer base (mouse-button left) (mouse-button left) " <>
+             "(mouse-scroll down) (mouse-move right :speed 2) k z)"
+  it "rejects invalid speeds, buttons and directions" $
+    forM_ ["mouse-move left :speed 0","mouse-move up :speed 65","mouse-move up :speed 18446744073709551617",
+           "mouse-move diagonal","mouse-scroll middle","mouse-button down"] $ \body ->
+      isLeft (parseTokens ("(defalias x (" <> body <> "))")) `shouldBe` True
+  it "accelerates to a bounded speed and resets after release" $ do
+    let held = push right P.initial
+        frames = map (snd . P.tick) (iterate (fst . P.tick) held)
+    take 11 frames `shouldBe` replicate 11 [P.Motion 2 0]
+    take 12 (drop 11 frames) `shouldBe` replicate 12 [P.Motion 4 0]
+    take 200 (drop 35 frames) `shouldBe` replicate 200 [P.Motion 8 0]
+    let (stopped,_) = P.change Release right held
+    P.moving stopped `shouldBe` False
+    snd (P.change Press right stopped) `shouldBe` [P.Motion 2 0]
+  it "combines diagonal motion and cancels opposing directions" $ do
+    snd (P.tick (push right (push up P.initial))) `shouldBe` [P.Motion 2 (-3)]
+    snd (P.tick (push left (push right P.initial))) `shouldBe` []
+  it "keeps the original acceleration when a second movement binding is released" $ do
+    let held = foldl' (\s _ -> fst (P.tick s)) (push right P.initial) [1..11::Int]
+        (shared,extra) = P.change Press right held
+        (remaining,removed) = P.change Release right shared
+    extra <> removed `shouldBe` []
+    snd (P.tick remaining) `shouldBe` [P.Motion 4 0]
+  it "repeats both wheel axes every six ticks without drift" $ do
+    let held = push (P.Scroll P.Leftward) (push (P.Scroll P.Upward) P.initial)
+    take 120 (map (snd . P.tick) (iterate (fst . P.tick) held))
+      `shouldBe` concat (replicate 20 (replicate 5 [] <> [[P.Wheel (-1) 1]]))
+  it "balances arbitrary overlapping claims and ignores unmatched releases" $ property $ \flags ->
+    let step (s,n) down =
+          let (next,es) = P.change (if down then Press else Release) button s
+              count = max 0 (n + if down then 1 else -1)
+          in (next,count) <$ guard (length es == if (n == 0) /= (count == 0) then 1 else 0)
+    in isJust (foldM step (P.initial,0::Int) (flags :: [Bool]))
+  it "keeps a drag active across duplicate bindings and a keyboard stroke" $
+    run 0 base ([mkPress KeyA,mkPress KeyS,mkRelease KeyA] <> tap KeyK <> tap KeyJ <> [mkRelease KeyS]) (tap KeyK)
+      `shouldReturn` [P.ButtonEvent P.Primary Press,P.Motion 2 0,P.ButtonEvent P.Primary Release]
+  it "repeats while the input device is idle and stops before the next click" $ do
+    events <- run 85000 base (tap KeyJ <> tap KeyA) []
+    let (moves,rest) = span (== P.Motion 2 0) events
+    length moves `shouldSatisfy` (>1)
+    rest `shouldBe` [P.ButtonEvent P.Primary Press,P.ButtonEvent P.Primary Release]
+  it "releases outstanding buttons on shutdown" $
+    run 0 base [mkPress KeyA] [] `shouldReturn` [P.ButtonEvent P.Primary Press,P.ButtonEvent P.Primary Release]
+  it "preserves a one-shot through scrolling and clicks" $
+    run 0 ("(defsrc a s d k z) (deflayer base (one-shot-mod lsft) (mouse-scroll down) (mouse-button right) k z)")
+      (concatMap tap [KeyA,KeyS,KeyD,KeyK]) [mkPress KeyLeftShift,mkPress KeyK,mkRelease KeyK,mkRelease KeyLeftShift]
+      `shouldReturn` [P.Wheel 0 (-1),P.ButtonEvent P.Secondary Press,P.ButtonEvent P.Secondary Release]
+  it "releases combo buttons and supports nested tap macros" $
+    run 0 ("(defsrc a s k z) (deflayer base a s (tap-macro (mouse-button middle) (mouse-scroll right)) z)" <>
+           "(defcombo 500 (a s) (mouse-button left))")
+      ([mkPress KeyA] <> tap KeyS <> [mkRelease KeyA] <> tap KeyK) []
+      `shouldReturn` [P.ButtonEvent P.Primary Press,P.ButtonEvent P.Primary Release,
+                      P.ButtonEvent P.Middle Press,P.ButtonEvent P.Middle Release,P.Wheel 1 0]

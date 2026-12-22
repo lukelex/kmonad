@@ -57,6 +57,19 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Mouse keys
+
+Use H/J/K/L to move, U/I to scroll, and Space to click or drag.
+
+```lisp
+(defsrc h j k l u i spc)
+(deflayer base
+  (mouse-move left) (mouse-move down) (mouse-move up) (mouse-move right)
+  (mouse-scroll up) (mouse-scroll down) (mouse-button left))
+```
+
+See [Mouse keys](doc/quick-reference.md#mouse-keys) for speed and platform details.
+
 #### Dynamic macros
 
 Tap A to record, type J and K, then tap S to stop. Tap D to replay J and K.

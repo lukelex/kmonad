@@ -19,6 +19,7 @@ import KMonad.Keyboard.IO
 import KMonad.Model.Action
 import KMonad.Model.Button
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Pointer as P
 import qualified KMonad.Model.Override as Override
 import KMonad.Model.Combo (Combos)
 import qualified KMonad.Model.LeaderSource as Leader
@@ -90,7 +91,7 @@ data AppEnv = AppEnv
     -- Other components
   , _keymap     :: Km.Keymap
   , _outHooks   :: Hs.Hooks
-  , _outVar     :: TMVar KeyEvent
+  , _outVar     :: TMVar (Either KeyEvent (Switch,P.Action))
   , _outputState :: Maybe (IORef O.Output)
   , _overrideState :: Maybe (IORef Override.Overrides)
   , _pressTime :: Maybe Word64
@@ -134,6 +135,7 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
+  pointerAction sw a = view outVar >>= atomically . flip putTMVar (Right (sw,a))
   dynamicMacro cmd = view outputState >>= \case
     Nothing -> throwString "Dynamic macros require output tracking"
     Just ref -> do
@@ -227,7 +229,7 @@ sendOutput intent = view outputState >>= \case
 sendResolved :: (HasAppEnv e, HasLogFunc e) => KeyEvent -> RIO e ()
 sendResolved e = do
   logDebug $ "Scheduling emit: " <> display e
-  view outVar >>= atomically . flip putTMVar e
+  view outVar >>= atomically . flip putTMVar (Left e)
 
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink
