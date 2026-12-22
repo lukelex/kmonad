@@ -77,7 +77,7 @@ type Store = Map Unique Entry
 -- different targets and callbacks.
 data Hooks = Hooks
   { eventSrc    :: EventSrc IO   -- ^ Where we get our events from
-  , _injectTmr  :: TMVar Unique  -- ^ Used to signal timeouts
+  , _injectTmr  :: TQueue Unique  -- ^ Never block timer callbacks on the consumer
   , _hooks      :: TVar Store    -- ^ Store of hooks
   , timeline    :: Maybe Timeline
   }
@@ -100,7 +100,7 @@ withCaptureTime d barrier hs = do
 -- | Create a new 'Hooks' environment which reads events from the provided action
 mkHooks' :: MonadUnliftIO m => EventSrc m -> m Hooks
 mkHooks' s = withRunInIO $ \u -> do
-  itr <- newEmptyTMVarIO
+  itr <- newTQueueIO
   hks <- newTVarIO Map.empty
   pure $ Hooks (unliftESrc u s) itr hks Nothing
 
@@ -159,20 +159,18 @@ registerTap hs h = case (timeline hs, h^.hTimeout) of
         modifyTVar' (timers clock) (Map.insert (end,tag) flag)
   _ -> register hs h
 
-scheduleTimeout :: TMVar Unique -> Unique -> Int -> IO ()
+scheduleTimeout :: TQueue Unique -> Unique -> Int -> IO ()
 scheduleTimeout queue tag micros
 #ifndef mingw32_HOST_OS
   -- The timer manager runs callbacks on a shared thread. Never wait there
   -- for a previous notification to be consumed by pull.
   | rtsSupportsBoundThreads && micros > 0 = do
       manager <- Event.getSystemTimerManager
-      void $ Event.registerTimeout manager micros $ do
-        sent <- atomically $ tryPutTMVar queue tag
-        unless sent $ void $ async notify
+      void $ Event.registerTimeout manager micros notify
 #endif
   -- Keep zero-delay hooks asynchronous, including when invoked by a hook.
   | otherwise = void $ async (threadDelay micros >> notify)
-  where notify = atomically $ putTMVar queue tag
+  where notify = atomically $ writeTQueue queue tag
 
 -- | Claim the hook atomically so only one consumer can run it.
 takeHook :: TVar Store -> Unique -> STM (Maybe Entry)
@@ -266,7 +264,7 @@ pull :: (HasLogFunc e)
 {-# INLINE pull #-}
 pull h@Hooks{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { -- Handle any timer event first, and then try to read from the source
-    tryESrc = tryTakeTMVar (h^.injectTmr) >>= \case
+    tryESrc = tryReadTQueue (h^.injectTmr) >>= \case
       Just tag -> pure (Left tag)
       Nothing -> case timeline h of
         Nothing -> Right <$> tryESrc
