@@ -59,6 +59,8 @@ import KMonad.Util
 data DefButton
   = KRef Text                              -- ^ Reference a named button
   | KEmit Keycode                          -- ^ Emit a keycode
+  | KRepeat
+  | KAlternateRepeat [(Keycode, Keycode)]
   | KPressOnly Keycode                     -- ^ Emit only the press of a keycode
   | KReleaseOnly Keycode                   -- ^ Emit only the release of a keycode
   | KLayerToggle Text                      -- ^ Toggle to a layer when held
@@ -128,6 +130,7 @@ data CfgToken = CfgToken
   , _allow :: Bool                              -- ^ Whether to allow shell commands
   , _ksd   :: Maybe Int                         -- ^ Output delay between keys
   , _combos :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
+  , _needsHistory :: Bool
   }
 makeClassy ''CfgToken
 

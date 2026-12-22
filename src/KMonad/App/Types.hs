@@ -17,6 +17,7 @@ import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Model.Action
 import KMonad.Model.Button
+import qualified KMonad.Model.Output as O
 import KMonad.Model.Combo (Combos)
 import qualified RIO.Vector.Boxed as V
 import KMonad.Model.BEnv
@@ -55,6 +56,7 @@ data AppCfg = AppCfg
   , _startDelay   :: Milliseconds      -- ^ How long to wait before acquiring the input keyboard
   , _keyOutDelay  :: Maybe Milliseconds -- ^ How long to wait after each key event outputted
   , _comboCfg :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
+  , _trackOutput :: Bool
   }
 makeClassy ''AppCfg
 
@@ -79,6 +81,7 @@ data AppEnv = AppEnv
   , _keymap     :: Km.Keymap
   , _outHooks   :: Hs.Hooks
   , _outVar     :: TMVar KeyEvent
+  , _outputState :: Maybe (IORef O.Output)
   }
 makeClassy ''AppEnv
 
@@ -108,13 +111,35 @@ instance MonadK (RIO KEnv) where
   bindingEvent s = do
     b <- view bEnv
     pure $ maybe (mkKeyEvent s (b^.binding)) (comboEvent s (b^.binding)) (b^.virtualId)
+  repeatStroke s kind = do
+    owner <- bindingEvent Press
+    sendOutput $ case s of
+      Press -> O.Begin owner kind
+      Release -> O.End owner
+
+-- Output decisions run on the input loop before handing events to the
+-- existing paced writer. A repeat never calls stroke recursively.
+sendOutput :: (HasAppEnv e, HasLogFunc e) => O.Intent -> RIO e ()
+sendOutput intent = view outputState >>= \case
+  Nothing -> case intent of
+    O.Raw e -> send e
+    O.Stroke e -> send e
+    _ -> throwString "Repeat requires output tracking"
+  Just ref -> do
+    current <- readIORef ref
+    let (next,events) = O.resolve intent current
+    writeIORef ref $! next
+    mapM_ send events
+  where
+    send e = do
+      logDebug $ "Scheduling emit: " <> display e
+      view outVar >>= atomically . flip putTMVar e
 
 instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
   -- Emitting with the keysink
   {-# INLINE emit #-}
-  emit e = do
-    logDebug $ "Scheduling emit: " <> display e
-    view outVar >>= atomically . flip putTMVar e
+  emit = sendOutput . O.Raw
+  stroke = sendOutput . O.Stroke
   -- emit e = view keySink >>= flip emitKey e
 
   -- Pausing is a simple IO action

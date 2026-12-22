@@ -28,6 +28,7 @@ module KMonad.Model.Button
   -- * Simple buttons
   -- $simple
   , emitB
+  , repeatButton
   , pressOnly
   , releaseOnly
   , modded
@@ -67,6 +68,7 @@ import KMonad.Prelude
 
 import KMonad.Model.Action
 import KMonad.Keyboard
+import qualified KMonad.Model.Output as O
 import KMonad.Util
 
 import qualified RIO.HashSet as S
@@ -157,7 +159,10 @@ emitButtons :: V.Vector Button
 emitButtons = V.fromList (map emitButton [minBound .. maxBound])
 
 emitButton :: Keycode -> Button
-emitButton c = mkButton (emit (mkPress c)) (emit (mkRelease c))
+emitButton c = mkButton (stroke (mkPress c)) (stroke (mkRelease c))
+
+repeatButton :: O.Repeat -> Button
+repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kind)
 
 -- | A button that emits only a Press of a keycode.
 pressOnly :: Keycode -> Button

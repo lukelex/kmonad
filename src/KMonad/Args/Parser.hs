@@ -314,6 +314,8 @@ simpleFirst wrap ordinary = getInput >>= \input -> case T.uncons input of
 keywordButtons :: [(Text, Parser DefButton)]
 keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
+  , (,) "repeat-key"               $ pure KRepeat
+  , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
   , (,) "multi-tap"                $ KMultiTap              <$> timed    <*> buttonP

@@ -205,6 +205,27 @@ The definition of a key chord then looks like this:
 
 ## General Purpose Buttons
 
+### Repeating keys with `repeat-key` and `alternate-repeat`
+
+- `(repeat-key)` holds the last ordinary output key with its original modifiers
+  until you release Repeat. For example, type Ctrl+C, release both keys,
+  then press Repeat to send Ctrl+C again. Other held modifiers still apply.
+- `(alternate-repeat)` uses the opposite key with the same modifiers.
+  Built-in pairs are Left/Right, Up/Down, Home/End, Page Up/Page Down,
+  Backspace/Delete, browser Back/Forward, previous/next track and Ctrl+Z/Ctrl+Y.
+  Add symmetric overrides with `(alternate-repeat (j k) (h l))`. Each
+  non-modifier key may appear only once per button. Explicit pairs take
+  precedence. An unknown opposite produces no output.
+
+Both buttons use the most recent ordinary key press after remapping, including
+fallthrough, combo outputs and the last key of a macro. Modifiers alone,
+layer actions, shell commands, press-only/release-only operations and repeats
+leave history unchanged. Before the first stroke, or while the target key is
+already held, both buttons do nothing.
+The bare key name `repeat` still sends the media-repeat key.
+
+### Other general purpose buttons
+
 + `defalias`: define a name for a button. This can then be referenced in
   a layer using the `@name` syntax (see [layers](#layers) below).
 

@@ -337,6 +337,11 @@
   power XX                    ;; Placeholder for power button of keyboard
   foo @bar                    ;; An alias with a forward reference to another alias
   bar a
+  ;; Replace two buttons in a layer with @rpt and @opp to try `repeat-key` and
+  ;; `alternate-repeat`. Type Ctrl+Z, let go, then try @rpt for Ctrl+Z or
+  ;; @opp for Ctrl+Y. The extra pair makes @opp swap J and K as well.
+  rpt (repeat-key)
+  opp (alternate-repeat (j k))
 )
 
 

@@ -26,6 +26,7 @@ where
 
 import KMonad.Prelude
 import qualified KMonad.Model.Combo as Combo
+import qualified KMonad.Model.Output as O
 import qualified RIO.Map as Map
 import KMonad.Util
 
@@ -85,10 +86,12 @@ data JoinError
   | LengthMismatch   Text Int Int
   | NotAKeycode      DefButton
   | InvalidCombo Text
+  | InvalidAlternate
 
 instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
+    InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
     MissingBlock      t   -> "Missing at least 1 block of type: "    <> T.unpack t
     DuplicateAlias    t   -> "Multiple aliases of the same name: "   <> T.unpack t
@@ -213,7 +216,23 @@ joinConfig' = do
     , _allow = al
     , _ksd   = ksd
     , _combos = combos'
+    , _needsHistory = any usesRepeat es
     }
+
+-- Inspect nested buttons once at configuration time. Aliases are inspected
+-- at their definitions, so forward references need no special treatment.
+usesRepeat :: KExpr -> Bool
+usesRepeat expr = case expr of
+  KDefAlias pairs -> any (checkButton . snd) pairs
+  KDefLayer (DefLayer _ entries) -> anyOf (each . _LButton) checkButton entries
+  KDefCombo _ _ pairs -> any (checkButton . snd) pairs
+  _ -> False
+  where
+    checkButton (KEmit _) = False
+    checkButton b = anyOf cosmos isRepeat b
+    isRepeat KRepeat = True
+    isRepeat (KAlternateRepeat _) = True
+    isRepeat _ = False
 
 --------------------------------------------------------------------------------
 -- $settings
@@ -387,6 +406,13 @@ joinButton ns als =
 
     -- Various simple buttons
     KEmit c -> ret $ emitB c
+    KRepeat -> ret $ repeatButton O.Same
+    KAlternateRepeat pairs -> do
+      let mappings = concatMap (\(a,b) -> [(a,b),(b,a)]) pairs
+          table = Map.fromList mappings
+      when (Map.size table /= length mappings || any O.modifier (Map.keys table)) $
+        throwError InvalidAlternate
+      ret $ repeatButton (O.Alternate table)
     KPressOnly c -> ret $ pressOnly c
     KReleaseOnly c -> ret $ releaseOnly c
     KCommand pr mbR -> ret $ cmdButton pr mbR

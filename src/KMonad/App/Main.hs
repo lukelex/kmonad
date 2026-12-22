@@ -27,6 +27,7 @@ import KMonad.Model
 
 
 import KMonad.Model.EventSrc
+import qualified KMonad.Model.Output as O
 import KMonad.Model.ComboSource
 import qualified RIO.Vector.Boxed as V
 import qualified KMonad.Model.Dispatch as Dp
@@ -108,6 +109,7 @@ initAppEnv cfg = do
 
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
+  history <- if cfg^.trackOutput then Just <$> newIORef O.emptyOutput else pure Nothing
   ohk <- Hs.mkHooks $ toESrc otv
 
   -- Setup thread to read from outHooks and emit to keysink
@@ -134,6 +136,7 @@ initAppEnv cfg = do
     , _keymap    = phl
     , _outHooks  = ohk
     , _outVar    = otv
+    , _outputState = history
     }
 
 --------------------------------------------------------------------------------
@@ -155,8 +158,8 @@ pressFallthrough :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> RIO e
 pressFallthrough c = do
   ft <- view fallThrough
   when ft $ do
-    emit $ mkPress c
-    await (isReleaseOf c) $ \_ -> emit (mkRelease c) $> Catch
+    stroke $ mkPress c
+    await (isReleaseOf c) $ \_ -> stroke (mkRelease c) $> Catch
 
 -- Keep the original binding for release even if the active layer changes.
 pressMapped :: HasAppEnv e => BEnv -> RIO e ()

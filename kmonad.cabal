@@ -226,6 +226,7 @@ test-suite spec
       KMonad.ArgsSpec
       KMonad.AliasSpec
       KMonad.Test.Config
+      KMonad.Test.Input
       KMonad.ButtonDocSpec
       KMonad.GestureSpec
       KMonad.ComposeSeqSpec

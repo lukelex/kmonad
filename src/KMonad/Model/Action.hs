@@ -61,6 +61,7 @@ where
 import KMonad.Prelude hiding (timeout)
 
 import KMonad.Keyboard
+import qualified KMonad.Model.Output as O
 import KMonad.Util
 
 --------------------------------------------------------------------------------
@@ -135,6 +136,10 @@ data LayerOp
 class Monad m => MonadKIO m where
   -- | Emit a KeyEvent to the OS
   emit       :: KeyEvent -> m ()
+  -- Ordinary keys participate in repeat history. Low-level emit calls
+  -- (press-only and release-only) remain explicit output operations.
+  stroke :: KeyEvent -> m ()
+  stroke = emit
   -- | Pause the current thread for n milliseconds
   pause      :: Milliseconds -> m ()
   -- | Pause or unpause event processing
@@ -158,6 +163,7 @@ class MonadKIO m => MonadK m where
   myBinding  :: m Keycode
   bindingEvent :: Switch -> m KeyEvent
   bindingEvent s = mkKeyEvent s <$> myBinding
+  repeatStroke :: Switch -> O.Repeat -> m ()
 
 -- | Type alias for `any monad that can perform MonadK actions`
 type AnyK a = forall m. MonadK m => m a

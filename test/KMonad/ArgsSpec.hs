@@ -14,6 +14,13 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "repeat" $ do
+    it "skips history for ordinary keymaps" $
+      (_needsHistory <$> build [layer "base" (KEmit KeyX)]) `shouldReturn` False
+    it "rejects duplicate and modifier members of alternate pairs" $
+      forM_ [[(KeyA,KeyA)],[(KeyA,KeyB),(KeyB,KeyC)],[(KeyA,KeyLeftCtrl)]] $ \pairs ->
+        build [layer "base" (KAlternateRepeat pairs)]
+          `shouldThrow` message "alternate-repeat pairs require distinct, non-modifier keys"
   describe "defcombo" $ do
     let load text = runRIO (mempty :: LogFunc) $ do
           blocks <- either (throwString . show) pure (parseTokens text)
@@ -118,7 +125,7 @@ spec = do
           sink <- mkKeySink (pure ()) pure $ \() e -> do
             modifyIORef' output (e:)
             when (e == mkRelease KeyZ) $ atomically $ putTMVar done ()
-          let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c)
+          let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c) (_needsHistory c)
           race (runApp app) (atomically $ takeTMVar done)
         result `shouldBe` Just (Right ())
         reverse <$> readIORef output `shouldReturn`
