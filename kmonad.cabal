@@ -101,6 +101,7 @@ library
       KMonad.Model.EventSrc
       KMonad.Model.Hooks
       KMonad.Model.Keymap
+      KMonad.Model.Output
       KMonad.Model.Sluice
       KMonad.Gesture
       KMonad.Keyboard
@@ -232,6 +233,7 @@ test-suite spec
       KMonad.LayerSpec
       KMonad.LinuxEventSpec
       KMonad.PipelineSpec
+      KMonad.OutputSpec
       KMonad.PlatformSpec
       KMonad.TimeSpec
       KMonad.ButtonSpec
