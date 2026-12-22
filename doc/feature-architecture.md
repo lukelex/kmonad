@@ -290,6 +290,16 @@ uses each dual-role key as a modifier for the other hand. The probe times
 the B press through the Y output, including the preceding A key's tap
 decision. The sink checks all 16 transitions, including release order.
 
+### Flow Tap regression benchmark
+
+```
+cabal bench typing --benchmark-options='flow 100000 0 quiet +RTS -N1 -T'
+```
+
+The probe times B through its immediate Y press after typing X. Escape
+breaks the run, so the next dual-role key must hold Ctrl for J. Each
+round verifies 12 transitions, including Y's release before J goes down.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
