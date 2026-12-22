@@ -34,7 +34,6 @@ withLogger mode run = do
 
 memory :: Int -> IO ()
 memory n = do
-  performGC
   putStrLn $ "round " <> show n
   enabled <- getRTSStatsEnabled
   when enabled $ do
@@ -70,13 +69,18 @@ probes rounds fromKey toKey = do
         n <- readIORef samples
         when (n == 1 || n == rounds || n `mod` max 1 (rounds `div` 5) == 0) $ do
           (end,stats) <- snapshot
+          -- allocated_bytes only includes allocations through the last GC.
+          -- Close the nursery at both window boundaries; measure elapsed
+          -- time and GC cost before this diagnostic collection.
+          performGC
+          allocated <- if enabled then allocated_bytes <$> getRTSStats else pure 0
           prior <- readIORef previous
           forM_ prior $ \(i,(begin,old)) -> do
             let elapsed = fromIntegral (end-begin) :: Double
                 count = fromIntegral (n-i) :: Double
             putStrLn $ "window through round " <> show n <> ", rounds/s: " <> show (count*1e9/elapsed)
             forM_ ((,) <$> old <*> stats) $ \(a,b) -> do
-              putStrLn $ "allocated bytes/round: " <> show (fromIntegral (allocated_bytes b-allocated_bytes a)/count)
+              putStrLn $ "allocated bytes/round: " <> show (fromIntegral (allocated-allocated_bytes a)/count)
               putStrLn $ "GC %: " <> show (100 * fromIntegral (gc_elapsed_ns b-gc_elapsed_ns a)/elapsed)
             readIORef window >>= percentiles (n-i)
           writeIORef window M.empty
