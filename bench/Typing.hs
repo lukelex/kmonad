@@ -96,7 +96,26 @@ repeatInput = concatMap tap [KeyA,KeyB,KeyC,KeyD,KeyE,KeyC]
 repeatOutput = concatMap shortcut [KeyZ,KeyY,KeyZ] <> concatMap tap [KeyLeft,KeyUp,KeyLeft]
   where shortcut k = [mkPress KeyLeftCtrl] <> tap k <> [mkRelease KeyLeftCtrl]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats deriving Eq
+capsConfig :: Text
+capsConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b c d e f g)"
+  , "(deflayer base (caps-word) y x - 2 spc q)"
+  ]
+
+-- Overlap two letters, then roll from a shifted minus into a digit.
+-- The space ends the word so Q must arrive without Shift.
+capsInput, capsOutput :: [KeyEvent]
+capsInput = tap KeyA <>
+  [mkPress KeyB,mkPress KeyC,mkRelease KeyB,mkRelease KeyC,
+   mkPress KeyD,mkPress KeyE,mkRelease KeyD,mkRelease KeyE] <> tap KeyF <> tap KeyG
+capsOutput =
+  [mkPress KeyLeftShift,mkPress KeyY,mkPress KeyX,mkRelease KeyY,mkRelease KeyX,mkRelease KeyLeftShift,
+   mkPress KeyLeftShift,mkPress KeyMinus,mkRelease KeyLeftShift,mkPress Key2,mkRelease KeyMinus,mkRelease Key2]
+   <> tap KeySpace <> tap KeyQ
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps deriving Eq
 
 main :: IO ()
 main = do
@@ -121,16 +140,18 @@ run args = do
         "unrelated" -> pure (k, x, m, Unrelated)
         "overlap" -> pure (k, x, m, Overlap)
         "repeat" -> pure (k, x, m, Repeats)
+        "caps-word" -> pure (k, x, m, Caps)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
-        _ -> fail "expected profile or soak (soak rounds must be a multiple of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats]
+        _ -> fail "unknown mode or invalid rounds (simple and soak require multiples of 100)"
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Caps = capsConfig
              | mode == Repeats = repeatConfig
              | baseline = simpleConfig <> comboRules
              | otherwise = config
@@ -152,9 +173,11 @@ run args = do
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Caps = capsInput
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Caps = capsOutput
                     | mode == Repeats = repeatOutput
                     | baseline = map remap typed
                     | otherwise = expected

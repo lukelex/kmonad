@@ -256,6 +256,17 @@ repeats Left. The latency probe measures the alternate binding press through
 the resulting Y press, including the generated Ctrl press. The sink verifies
 all 18 key transitions per round plus the final two marker events.
 
+### Caps Word regression benchmark
+
+```
+cabal bench typing --benchmark-options='caps-word 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round toggles Caps Word, rolls between two letters, holds minus while
+pressing a digit, and ends with a space and an unshifted letter. The sink
+checks all 16 transitions, including when Shift is released. Latency runs
+from the B press to its shifted Y output.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
