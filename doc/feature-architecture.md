@@ -300,6 +300,17 @@ The probe times B through its immediate Y press after typing X. Escape
 breaks the run, so the next dual-role key must hold Ctrl for J. Each
 round verifies 12 transitions, including Y's release before J goes down.
 
+### Auto Shift regression benchmark
+
+```
+cabal bench typing --benchmark-options='auto-shift 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round checks a quick tap, a roll and a Ctrl shortcut. Every 100
+rounds the source holds I until the sink observes the shifted 1 press.
+The 1 ms timeout exercises idle expiry without a fixed sleep. The probe
+times B through Y, including the wait for B's release.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and

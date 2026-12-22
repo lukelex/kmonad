@@ -167,7 +167,19 @@ flowInput, flowOutput :: [KeyEvent]
 flowInput = tap KeyA <> chord KeyB KeyJ <> tap KeyEsc <> chord KeyD KeyJ
 flowOutput = concatMap tap [KeyX,KeyY,KeyJ,KeyEsc] <> chord KeyLeftCtrl KeyJ
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow deriving Eq
+autoConfig :: Text
+autoConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b i j)"
+  , "(deflayer base (auto-shift 175 x) (auto-shift 175 y) (auto-shift 1 1) lctl)"
+  ]
+
+autoInput, autoOutput :: [KeyEvent]
+autoInput = tap KeyB <> chord KeyA KeyK <> chord KeyJ KeyA
+autoOutput = concatMap tap [KeyY,KeyX,KeyK] <> chord KeyLeftCtrl KeyX
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto deriving Eq
 
 main :: IO ()
 main = do
@@ -196,9 +208,10 @@ run args = do
         "override" -> pure (k, x, m, Overrides)
         "chordal" -> pure (k, x, m, Chordal)
         "flow" -> pure (k, x, m, Flow)
+        "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
-        _ -> fail "unknown mode or invalid rounds (simple and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|profile|soak rounds extra-layers quiet|warn|debug"
+        _ -> fail "unknown mode or invalid rounds (simple, auto-shift and soak require multiples of 100)"
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|profile|soak rounds extra-layers quiet|warn|debug"
   let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
@@ -206,6 +219,7 @@ run args = do
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Auto = autoConfig
              | mode == Flow = flowConfig
              | mode == Chordal = chordalConfig
              | mode == Overrides = overrideConfig
@@ -217,20 +231,28 @@ run args = do
     held <- newEmptyTMVarIO
     -- Buffered X must follow Escape. Wait for the actual hold action before
     -- releasing I, so the test never relies on a sleep to simulate a hold.
-    let timed = [mkPress KeyH] <> tap KeyA <> [mkRelease KeyH] <> tap KeyI
-        output = tap KeyEsc <> tap KeyX <> tap KeyRightCtrl
+    let timed | mode == Auto = tap KeyI
+              | otherwise = [mkPress KeyH] <> tap KeyA <> [mkRelease KeyH] <> tap KeyI
+        output | mode == Auto = chord KeyLeftShift Key1
+               | otherwise = tap KeyEsc <> tap KeyX <> tap KeyRightCtrl
+        signal = if mode == Auto then Key1 else KeyRightCtrl
         timers | baseline = 0
-               | mode == Soak = rounds `div` 100
+               | mode `elem` [Soak,Auto] = rounds `div` 100
                | otherwise = min rounds 1000
         stream chunk extra nested
+          | mode == Auto = concat (replicate timers (concat (replicate 100 chunk) <> extra)) <> tap KeyF12
           | mode == Soak = concat (replicate timers (concat (replicate 100 chunk) <> extra <> nested)) <> tap KeyF12
           | otherwise = concat (replicate rounds chunk) <> concat (replicate timers extra) <> tap KeyF12
-        keys = rounds * (length inputRound `div` 2) + timers * (if mode == Soak then 6 else 3) + 1
+        keys = rounds * (length inputRound `div` 2) + timers * extraKeys + 1
+        extraKeys | mode == Auto = 1
+                  | mode == Soak = 6
+                  | otherwise = 3
         remap e = e & keycode %~ \k -> case k of
           KeyA -> KeyX
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Auto = autoInput
                    | mode == Flow = flowInput
                    | mode == Chordal = chordalInput
                    | mode == Overrides = overrideInput
@@ -238,6 +260,7 @@ run args = do
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Auto = autoOutput
                     | mode == Flow = flowOutput
                     | mode == Chordal = chordalOutput
                     | mode == Overrides = overrideOutput
@@ -269,7 +292,7 @@ run args = do
           liftIO $ onOutput actual
           writeIORef outputs rest
           modifyIORef' count (+1)
-          when (actual == mkPress KeyRightCtrl) $ atomically $ putTMVar held ()
+          when (actual == mkPress signal) $ atomically $ putTMVar held ()
           when (null rest) $ atomically $ putTMVar done (n+1)
         _ -> throwString $ "output " <> show n <> ": expected " <>
           show (listToMaybe remaining) <> ", got " <> show actual
