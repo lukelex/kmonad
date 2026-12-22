@@ -59,6 +59,7 @@ module KMonad.Model.Button
   , tapNextPress
   , tapHoldNextPress
   , chordalHold
+  , flowTap
   , tapMacro
   , tapMacroRelease
   , steppedButton
@@ -385,6 +386,12 @@ tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   where
     onTimeout :: MonadK m =>  m ()
     onTimeout = press $ fromMaybe h mtb
+
+-- | Use the wrapped button's tap action immediately during a typing run.
+flowTap :: Word64 -> Button -> Button
+flowTap window b = onPress' b $ do
+  flowing <- inTypingFlow window
+  if flowing then tap b else press b
 
 -- | Surround some future button with a before and after tap
 beforeAfterNext :: Button -> Button -> Button

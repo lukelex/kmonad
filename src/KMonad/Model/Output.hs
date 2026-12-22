@@ -1,7 +1,8 @@
 -- | Resolved keyboard output. Only normal strokes update history; generated
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
-  ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime ) where
+  ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
+  , recordTyping, recentTyping ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude
@@ -30,10 +31,11 @@ data Output = Output
   , active :: !(Map KeyEvent [[Keycode]])
   , wordMode :: !(Maybe WordMode)
   , shifted :: !(Set Keycode)
+  , lastTyping :: !(Maybe Word64)
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing
 
 modifier :: Keycode -> Bool
 modifier k = k `elem` [KeyLeftCtrl,KeyRightCtrl,KeyLeftShift,KeyRightShift,
@@ -58,6 +60,30 @@ needsTime _ _ = False
 
 isShift :: Keycode -> Bool
 isShift k = k == KeyLeftShift || k == KeyRightShift
+
+-- Keep capture time separate from Caps Word's wall clock. A deferred tap
+-- still belongs to the press that initiated it.
+recordTyping :: Word64 -> Intent -> Output -> Output
+recordTyping at intent state = case intent of
+  Stroke e | isPress e ->
+    let k = e^.keycode
+        text = (capitalize k && k /= KeyMinus) ||
+          k `elem` [KeySpace,KeyComma,KeyDot,KeySemicolon,KeyApostrophe,KeySlash]
+    in if isShift k then state else state
+         { lastTyping = if text && shortcutsUp state then Just at else Nothing }
+  Raw e | isPress e -> reset
+  Begin _ _ -> reset
+  _ -> state
+  where reset = state { lastTyping = Nothing }
+
+shortcutsUp :: Output -> Bool
+shortcutsUp state = all isShift (modifiers state) &&
+  all (\k -> not (modifier k) || isShift k) (M.keys (claims state))
+
+recentTyping :: Word64 -> Word64 -> Output -> Bool
+recentTyping now window state = case lastTyping state of
+  Just at -> now >= at && now - at < window && shortcutsUp state
+  Nothing -> False
 
 -- Keycode follows the Linux keyboard rows, not alphabetic order.
 capitalize :: Keycode -> Bool
