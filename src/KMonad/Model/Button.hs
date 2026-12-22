@@ -34,6 +34,7 @@ module KMonad.Model.Button
   , releaseOnly
   , modded
   , layerToggle
+  , layerLock
   , layerSwitch
   , layerAdd
   , layerRem
@@ -198,6 +199,10 @@ layerToggle t = mkButton'
   (layerOp $ PushLayer t)
   (layerOp $ PopLayer  t)
   (pure ())
+
+-- | Keep an overlay active independently of its momentary activation.
+layerLock :: Maybe LayerTag -> Button
+layerLock target = onPress (layerOp (ToggleLock target))
 
 -- | Create a button that switches the base-layer on a press
 layerSwitch :: LayerTag -> Button

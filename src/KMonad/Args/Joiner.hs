@@ -486,6 +486,8 @@ joinButton ns als =
     KReleaseOnly c -> ret $ releaseOnly c
     KCommand pr mbR -> ret $ cmdButton pr mbR
     KLayerToggle t -> inLayer t $ layerToggle t
+    KLayerLock Nothing -> ret (layerLock Nothing)
+    KLayerLock target@(Just t) -> inLayer t (layerLock target)
     KLayerSwitch t -> inLayer t $ layerSwitch t
     KLayerAdd t -> inLayer t $ layerAdd t
     KLayerRem t -> inLayer t $ layerRem t

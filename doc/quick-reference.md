@@ -20,6 +20,7 @@
     - [Tap buttons](#tap-buttons)
 - [Layers](#layers)
     - [Tri-layer](#tri-layer)
+    - [Layer Lock](#layer-lock)
     - [Operating on Layers](#operating-on-layers)
 
 <!-- markdown-toc end -->
@@ -736,6 +737,27 @@ Explicitly activating the target keeps it active after the rule stops
 matching. Rules may depend on other rules, in any declaration order.
 At the same dependency depth and insertion point, earlier rules win.
 Use distinct prerequisites and one rule per target. Cycles are invalid.
+
+## Layer Lock
+
+`layer-lock` toggles a lock on the top overlay. With only the base
+active, `(layer-lock)` does nothing. Name a layer to toggle it directly,
+even when it is inactive.
+
+```lisp
+(defsrc a s d j)
+(deflayer base (layer-toggle nav) (layer-lock) (layer-lock nav) j)
+(deflayer nav  _ _ _ left)
+```
+
+Hold A and tap S. After you release A, J still sends Left. Tap S again
+to unlock. D toggles the same lock by name. Leave the unlock position
+transparent on `nav` or bind an unlock key there.
+
+A lock survives the end of a hold, `layer-rem`, or a tri-layer rule
+becoming inactive. Unlocking leaves any other activation in effect.
+Several layers can be locked independently. Locks last until toggled
+off or KMonad exits.
 
 ## Operating on Layers
 

@@ -57,6 +57,19 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Layer Lock
+
+Hold A for navigation, tap S to lock it, then release A. J stays Left
+until you tap S again. D toggles the same lock directly from the base.
+
+```lisp
+(defsrc a s d j)
+(deflayer base (layer-toggle nav) (layer-lock) (layer-lock nav) j)
+(deflayer nav  _ _ _ left)
+```
+
+See [Layer Lock](doc/quick-reference.md#layer-lock) for interactions with held layers.
+
 #### Tri-layer
 
 Hold A or S to turn J into Left or Right. Hold both to get Home.

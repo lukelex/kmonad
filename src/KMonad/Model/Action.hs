@@ -125,6 +125,7 @@ data LayerOp
   = PushLayer    LayerTag -- ^ Add a layer to the top of the stack
   | PopLayer     LayerTag -- ^ Remove the first occurence of a layer
   | SetBaseLayer LayerTag -- ^ Change the base-layer
+  | ToggleLock (Maybe LayerTag) -- ^ Toggle a named overlay or the current top overlay
 
 
 --------------------------------------------------------------------------------

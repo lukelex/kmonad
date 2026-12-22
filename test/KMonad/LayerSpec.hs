@@ -81,7 +81,8 @@ spec = do
             liftIO $ map isJust actual `shouldBe` map (`elem` (base':active')) ["a","b"]
             pure (base',active')
       foldM_ step ("a",[]) (ops :: [(Bool,Bool,Bool)])
-  forM_ [("push",PushLayer), ("pop",PopLayer), ("set base",SetBaseLayer)] $ \(name,operation) ->
+  forM_ [("push",PushLayer), ("pop",PopLayer), ("set base",SetBaseLayer),
+         ("lock",ToggleLock . Just)] $ \(name,operation) ->
     it ("rejects an unknown layer: " <> name) $
       withLayers (\km -> K.layerOp km (operation "missing"))
         `shouldThrow` \case LayerDoesNotExist n -> n == ("missing" :: Text); _ -> False

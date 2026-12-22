@@ -1250,6 +1250,11 @@
   Hold both in either order and `deftri` adds the adjust layer. Now H, J,
   K and L are arrows. Release Compose and J goes back to 4. Release left
   Meta as well and J is a letter again.
+
+  Try `layer-lock` on Space while adjust is active. Tap Space once, then
+  release both layer keys. The arrows stay active. Tap Space again to
+  unlock adjust. You can also use `(layer-lock adjust)` on another layer
+  to toggle adjust by name, without holding either layer key.
   -------------------------------------------------------------------------- |#
 
 (deftri numbers symbols adjust)
@@ -1258,7 +1263,7 @@
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
   _    _    _    _    _    _    left down up   rght _    _    _
   _    _    _    _    _    _    _    _    _    _    _    _
-  _    _    _              _              _    _    _    _)
+  _    _    _         (layer-lock)        _    _    _    _)
 
 
 #| --------------------------------------------------------------------------

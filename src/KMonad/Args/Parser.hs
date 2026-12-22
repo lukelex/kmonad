@@ -359,6 +359,7 @@ keywordButtons =
   , (,) "chordal-hold"            $ KChordalHold           <$> numP     <*> buttonP <*> buttonP <*> timeoutP
   , (,) "tap-next"                 $ KTapNext               <$> buttonP  <*> buttonP
   , (,) "layer-toggle"             $ KLayerToggle           <$> word
+  , (,) "layer-lock"               $ KLayerLock             <$> optional word
   , (,) "momentary-layer"          $ KLayerToggle           <$> word
   , (,) "layer-switch"             $ KLayerSwitch           <$> word
   , (,) "permanent-layer"          $ KLayerSwitch           <$> word

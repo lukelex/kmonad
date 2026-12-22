@@ -67,6 +67,7 @@ data DefButton
   | KPressOnly Keycode                     -- ^ Emit only the press of a keycode
   | KReleaseOnly Keycode                   -- ^ Emit only the release of a keycode
   | KLayerToggle Text                      -- ^ Toggle to a layer when held
+  | KLayerLock (Maybe LayerTag)
   | KLayerSwitch Text                      -- ^ Switch base-layer when pressed
   | KLayerAdd Text                         -- ^ Add a layer when pressed
   | KLayerRem Text                         -- ^ Remove top instance of a layer when pressed

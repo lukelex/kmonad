@@ -61,3 +61,65 @@ spec = do
   it "scopes combos to the effective top layer" $
     run (base <> " (defcombo 500 :layer adjust (j k) esc)")
       (both (nest KeyJ (tap KeyK))) (tap KeyEsc)
+  describe "layer-lock" $ do
+    let config = "(deftri low high adjust) (defsrc a b c d f j k z) " <>
+          "(deflayer base (layer-toggle low) (layer-toggle high) (layer-lock) (layer-lock low) (layer-lock high) j k z) " <>
+          "(deflayer low _ _ _ _ _ left _ _) (deflayer high _ _ _ _ _ right _ _) " <>
+          "(deflayer adjust _ _ _ _ _ home _ _)"
+        keys = concatMap tap
+    it "rejects unknown named targets" $
+      build [layer "base" (KLayerLock (Just "missing"))]
+        `shouldThrow` message "Reference to non-existent layer: missing"
+    it "ignores an unnamed lock with only the base active" $
+      run config (keys [KeyC,KeyJ]) (tap KeyJ)
+    it "pins a held overlay after release, then unlocks it" $
+      run config (nest KeyA (tap KeyC) <> keys [KeyJ,KeyC,KeyJ]) (keys [KeyLeft,KeyJ])
+    it "keeps a hold active when unlocking before release" $
+      run config (nest KeyA (keys [KeyC,KeyC,KeyJ]) <> tap KeyJ) (keys [KeyLeft,KeyJ])
+    it "keeps a newly held overlay after clearing an older lock" $
+      run config (tap KeyD <> nest KeyA (keys [KeyD,KeyJ]) <> tap KeyJ) (keys [KeyLeft,KeyJ])
+    it "pins the derived layer after both prerequisites go up" $
+      run config ([mkPress KeyA,mkPress KeyB] <> tap KeyC <> [mkRelease KeyA,mkRelease KeyB] <>
+        keys [KeyJ,KeyC,KeyJ]) (keys [KeyHome,KeyJ])
+    it "retains stack priority on release of a locked lower overlay" $
+      run ("(defsrc a b c j z) (deflayer base (layer-toggle low) (layer-toggle high) (layer-lock low) j z)" <>
+           "(deflayer low _ _ _ left _) (deflayer high _ _ _ right _)")
+        ([mkPress KeyA,mkPress KeyB] <> tap KeyC <> [mkRelease KeyA] <> tap KeyJ <>
+         [mkRelease KeyB] <> keys [KeyJ,KeyC,KeyJ]) (keys [KeyRight,KeyLeft,KeyJ])
+    it "removes a lock while a derived reason remains" $
+      run config (both (keys [KeyC,KeyC,KeyJ]) <> tap KeyJ) (keys [KeyHome,KeyJ])
+    it "can lock both prerequisites independently and unlock either first" $
+      forM_ [(KeyD,KeyF,KeyRight),(KeyF,KeyD,KeyLeft)] $ \(up,lastUp,remaining) ->
+        run config (keys [KeyD,KeyF,KeyJ,up,KeyJ,lastUp,KeyJ]) (keys [KeyHome,remaining,KeyJ])
+    it "releases the original binding if a lock is cleared mid-press" $
+      run config (tap KeyD <> nest KeyJ (tap KeyC) <> tap KeyJ) (keys [KeyLeft,KeyJ])
+    it "allows a combo to toggle the current overlay" $
+      run (config <> " (defcombo 500 (c k) (layer-lock))")
+        (nest KeyA (nest KeyC (tap KeyK)) <> tap KeyJ <> nest KeyC (tap KeyK) <> tap KeyJ)
+        (keys [KeyLeft,KeyJ])
+    it "uses a locked derived layer for override scope" $
+      run ("(deftri low high adjust) (defsrc a b c j k z)" <>
+           "(deflayer base (layer-lock low) (layer-lock high) (layer-lock) bspc lsft z)" <>
+           "(deflayer low _ _ _ _ _ _) (deflayer high _ _ _ _ _ _) (deflayer adjust _ _ _ _ _ _)" <>
+           "(defoverride :layer adjust (shift bspc) del)")
+        (keys [KeyA,KeyB,KeyC,KeyA,KeyB] <> nest KeyK (tap KeyJ) <> tap KeyC <> nest KeyK (tap KeyJ))
+        (keys [KeyLeftShift,KeyDelete,KeyLeftShift] <> nest KeyLeftShift (tap KeyBackspace))
+    it "can lock from a Leader action and keep the lock across a base switch" $
+      run ("(defsrc a b c j z) (deflayer base (leader 500 (j) (layer-lock nav)) (layer-switch other) c j z)" <>
+           "(deflayer other _ _ (layer-lock) right z) (deflayer nav _ _ _ left _)")
+        (keys [KeyA,KeyJ,KeyB,KeyJ,KeyC,KeyJ]) (keys [KeyLeft,KeyRight])
+    it "keeps a named lock through explicit add and remove" $
+      run ("(defsrc a b c j z) (deflayer base (layer-add nav) (layer-rem nav) (layer-lock nav) j z)" <>
+           "(deflayer nav _ _ _ left _)")
+        (keys [KeyC,KeyA,KeyB,KeyJ,KeyB,KeyJ,KeyC,KeyJ]) (keys [KeyLeft,KeyLeft,KeyJ])
+    it "tracks lock and ordinary activation independently over arbitrary sequences" $ property $ \flags ->
+      let step (pinned,added,input,output) (lock,add) =
+            let pinned' = if lock then not pinned else pinned
+                added' = if lock then added else add
+                key | lock = KeyC
+                    | add = KeyA
+                    | otherwise = KeyB
+            in (pinned',added',input <> [key,KeyJ],output <> [if pinned' || added' then KeyLeft else KeyJ])
+          (_,_,ins,outs) = foldl' step (False,False,[],[]) (take 25 flags)
+      in run ("(defsrc a b c j z) (deflayer base (layer-add nav) (layer-rem nav) (layer-lock nav) j z)" <>
+              "(deflayer nav _ _ _ left _)") (keys ins) (keys outs)

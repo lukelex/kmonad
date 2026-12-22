@@ -41,6 +41,10 @@ import qualified RIO.HashSet as S
 --
 
 
+-- A lock preserves the overlay's position when a hold ends. Remember
+-- whether an ordinary push still needs it when the lock is removed.
+data Lock = LockedOnly | AlsoPushed
+
 -- | The 'Keymap' environment containing the current keymap
 --
 -- The stack shares the configured buttons with AppCfg. Only bindings that
@@ -51,6 +55,7 @@ data Keymap = Keymap
   , _bindings :: IORef (M.HashMap (LayerTag, Keycode) BEnv)
   , _derived :: Rules.Rules
   , _explicit :: IORef [LayerTag]
+  , _locks :: IORef (M.HashMap LayerTag Lock)
   }
 makeClassy ''Keymap
 
@@ -70,6 +75,7 @@ mkKeymapWithRules rules n m = lift $ do
   initial <- evaluate m
   Keymap <$> newIORef (initial & Ls.stack %~ Rules.derive rules n)
          <*> newIORef n <*> newIORef M.empty <*> pure rules <*> newIORef (initial^.Ls.stack)
+         <*> newIORef M.empty
 
 
 --------------------------------------------------------------------------------
@@ -88,19 +94,6 @@ debugReport h hdr = do
   ls <- readIORef (h^.baseL)
   logDebug $ hdr <> "\n" <> ub <> "Base-layer: " <> display ls <> "\n"
 
-data LayerChange
-  = Pushed LayerTag !(LMap Button)
-  | Popped LayerTag !(LMap Button)
-  | SetBase LayerTag
-
-applyLayerOp :: LayerOp -> LMap Button -> Either (Ls.LayerStackError LayerTag) LayerChange
-applyLayerOp operation layers = case operation of
-  PushLayer n -> Pushed n <$> Ls.pushLayer n layers
-  PopLayer n -> Popped n <$> Ls.popLayer n layers
-  SetBaseLayer n
-    | S.member n (layers^.Ls.maps) -> Right (SetBase n)
-    | otherwise -> Left (Ls.LayerDoesNotExist n)
-
 -- | Popping an inactive layer is a logged no-op; unknown layers are errors.
 layerOp :: (HasLogFunc e)
   => Keymap -- ^ The 'Keymap' environment
@@ -109,25 +102,47 @@ layerOp :: (HasLogFunc e)
 layerOp h operation = do
   layers <- readIORef (h^.stack)
   direct <- readIORef (h^.explicit)
+  pinned <- readIORef (h^.locks)
   let refresh updated = do
         base <- readIORef (h^.baseL)
         writeIORef (h^.explicit) (updated^.Ls.stack)
         writeIORef (h^.stack) $! updated & Ls.stack %~ Rules.derive (h^.derived) base
       original = layers & Ls.stack .~ direct
-  case applyLayerOp operation original of
-    Left (Ls.LayerNotOnStack n) ->
-      debugReport h $ "WARNING: Tried popping layer that was not on stack " <> display n
-    Left e -> throwIO e
-    Right (Pushed n updated) -> do
-      refresh updated
+      push n = either throwIO refresh (Ls.pushLayer n original)
+      pop n = case Ls.popLayer n original of
+        Left (Ls.LayerNotOnStack _) ->
+          debugReport h $ "WARNING: Tried popping layer that was not on stack " <> display n
+        Left err -> throwIO err
+        Right updated -> do
+          refresh updated
+          debugReport h $ "Popped layer from stack: " <> display n
+      save updated = writeIORef (h^.locks) $! updated
+  case operation of
+    PushLayer n -> do
+      push n
+      when (M.member n pinned) $ save (M.insert n AlsoPushed pinned)
       debugReport h $ "Pushed layer to stack: " <> display n
-    Right (Popped n updated) -> do
-      refresh updated
-      debugReport h $ "Popped layer from stack: " <> display n
-    Right (SetBase n) -> do
+    PopLayer n -> case M.lookup n pinned of
+      Nothing -> pop n
+      Just _ -> save (M.insert n LockedOnly pinned)
+    SetBaseLayer n -> do
+      unless (S.member n (layers^.Ls.maps)) $ throwIO (Ls.LayerDoesNotExist n)
       writeIORef (h^.baseL) n
       refresh original
       debugReport h $ "Set base layer to: " <> display n
+    ToggleLock target -> for_ (target <|> listToMaybe (layers^.Ls.stack)) $ \n ->
+      case M.lookup n pinned of
+        Nothing -> do
+          let pushed = n `elem` direct
+          unless pushed (push n)
+          save (M.insert n (if pushed then AlsoPushed else LockedOnly) pinned)
+          debugReport h $ "Locked layer: " <> display n
+        Just reason -> do
+          case reason of
+            LockedOnly -> pop n
+            AlsoPushed -> pure ()
+          save (M.delete n pinned)
+          debugReport h $ "Unlocked layer: " <> display n
 
 
 --------------------------------------------------------------------------------
