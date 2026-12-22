@@ -138,6 +138,19 @@ spec = do
     scenario (B.tapHoldNext 200 esc ctrl Nothing)
       ((,) <$> key 1 (mkPress KeyB) <*> key 5 release) `shouldBe`
       ((NoCatch, Catch), [Output (mkPress KeyLeftCtrl), Output (mkRelease KeyLeftCtrl)], 0)
+  let chordal = B.chordalHold (\a b -> a == KeyA && b == KeyB) 200 esc ctrl
+  it "taps on a same-hand press and lets the interrupt proceed once" $
+    scenario (chordal Nothing) (key 199 (mkPress KeyB)) `shouldBe`
+      (NoCatch, [Block True] <> tapped KeyEsc <> [Block False], 0)
+  it "holds before replaying an opposite-hand press" $
+    scenario (chordal Nothing) ((,) <$> key 1 (mkPress KeyC) <*> key 2 release)
+      `shouldBe` ((Catch,Catch), [Block True, Output (mkPress KeyLeftCtrl), Block False,
+        Inject (mkPress KeyC), Output (mkRelease KeyLeftCtrl)], 0)
+  it "preserves a chordal deadline across an older release" $
+    scenario (chordal (Just (B.emitB KeyLeftAlt)))
+      ((,,) <$> key 80 (mkRelease KeyB) <*> expire <*> key 1 release)
+      `shouldBe` ((NoCatch,120,Catch), [Block True, Output (mkPress KeyLeftAlt),
+        Block False, Output (mkRelease KeyLeftAlt)], 0)
   forM_ [("tap-next-release", B.tapNextRelease esc ctrl),
          ("tap-hold-next-release", B.tapHoldNextRelease 200 esc ctrl Nothing)] $ \(name, b) -> do
     it (name <> " taps when released before a newer key") $

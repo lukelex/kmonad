@@ -58,6 +58,7 @@ module KMonad.Model.Button
   , tapHoldNextRelease
   , tapNextPress
   , tapHoldNextPress
+  , chordalHold
   , tapMacro
   , tapMacroRelease
   , steppedButton
@@ -469,7 +470,14 @@ tapNextPress t h = onPress' t go
 
 -- | This button is to 'tap-next-press' what 'tap-hold-next' is to 'tap-next'
 tapHoldNextPress :: Milliseconds -> Button -> Button -> Maybe Button -> Button
-tapHoldNextPress ms t h mtb = onPress' t $ do
+tapHoldNextPress = chordalHold (\_ _ -> False)
+
+-- | A timed dual-role key. Resolve a same-hand roll as a tap before
+-- processing the interrupt. Both positions refer to the physical input,
+-- regardless of the layer mapping or the button selected by an alias.
+chordalHold :: (Keycode -> Keycode -> Bool)
+            -> Milliseconds -> Button -> Button -> Maybe Button -> Button
+chordalHold sameHand ms t h mtb = onPress' t $ do
   hold True
   go ms
   where
@@ -480,8 +488,11 @@ tapHoldNextPress ms t h mtb = onPress' t $ do
       if
         -- If the next event is my own release: we act as if we were tapped
         | p e -> doTap
-        -- If the next event is a press: we act as if we were held
-        | isPress e -> doHold e
+        | isPress e -> do
+            source <- myBinding
+            if sameHand source (e^.keycode)
+              then tap t *> hold False $> NoCatch
+              else doHold e
         -- Else, if it is a release of some other button, just ignore
         | otherwise -> go (ms' - r^.elapsed) $> NoCatch
 
