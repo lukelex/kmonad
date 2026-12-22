@@ -27,6 +27,7 @@ import KMonad.Model
 
 
 import KMonad.Model.EventSrc
+import GHC.Clock (getMonotonicTimeNSec)
 import qualified KMonad.Model.Output as O
 import KMonad.Model.ComboSource
 import qualified RIO.Vector.Boxed as V
@@ -92,7 +93,12 @@ initAppEnv cfg = do
   phl <- Km.mkKeymap (cfg^.firstLayer) (cfg^.keymapCfg)
   (bindings,events,barrier) <- case cfg^.comboCfg of
     Nothing -> do
-      es <- pullToESrc "receiver_proc" (awaitKey src)
+      let receive = do
+            e <- awaitKey src
+            if isJust (captureTime e) then pure e else do
+              now <- liftIO getMonotonicTimeNSec
+              pure (capturedAt (now `div` 1000000) e)
+      es <- pullToESrc "receiver_proc" (if cfg^.trackFlow then receive else awaitKey src)
       pure (V.empty,es,Nothing)
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
@@ -109,7 +115,7 @@ initAppEnv cfg = do
 
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
-  history <- if cfg^.trackOutput then Just <$> newIORef O.emptyOutput else pure Nothing
+  history <- if cfg^.trackOutput || cfg^.trackFlow then Just <$> newIORef O.emptyOutput else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
   ohk <- Hs.mkHooks $ toESrc otv
 
@@ -139,6 +145,7 @@ initAppEnv cfg = do
     , _outVar    = otv
     , _outputState = history
     , _overrideState = overrides
+    , _pressTime = Nothing
     }
 
 --------------------------------------------------------------------------------
@@ -188,8 +195,15 @@ pressMapped b = runBEnv b Press >>= \case
 loop :: RIO AppEnv ()
 loop = do
   source <- Sl.pull <$> view sluice
+  flow <- view trackFlow
   forever $ do
     e <- pullESrc source
+    if flow && isPress e
+      then local (set pressTime (captureTime e)) (dispatchKey e)
+      else dispatchKey e
+  where
+  dispatchKey :: KeyEvent -> RIO AppEnv ()
+  dispatchKey e =
     case e^.switch of
       Press | Just i <- comboId e -> do
         bs <- view comboBindings

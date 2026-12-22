@@ -60,6 +60,7 @@ data AppCfg = AppCfg
   , _comboCfg :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   , _trackOutput :: Bool
   , _overrideCfg :: Maybe Override.Overrides
+  , _trackFlow :: Bool
   }
 makeClassy ''AppCfg
 
@@ -86,6 +87,7 @@ data AppEnv = AppEnv
   , _outVar     :: TMVar KeyEvent
   , _outputState :: Maybe (IORef O.Output)
   , _overrideState :: Maybe (IORef Override.Overrides)
+  , _pressTime :: Maybe Word64
   }
 makeClassy ''AppEnv
 
@@ -122,6 +124,12 @@ instance MonadK (RIO KEnv) where
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
   boundStroke e = routeStroke False (bindingEvent Press) e
+  inTypingFlow window = do
+    at <- view pressTime
+    ref <- view outputState
+    case (at,ref) of
+      (Just time,Just state) -> O.recentTyping time window <$> readIORef state
+      _ -> pure False
 
 -- Evaluate each original stroke once. A replacement bypasses matching and
 -- is the stroke observed by Caps Word and repeat history.
@@ -155,7 +163,8 @@ sendOutput intent = view outputState >>= \case
       then (`div` 1000000) <$> liftIO getMonotonicTimeNSec
       else pure 0
     let (next,events) = O.resolve now intent current
-    writeIORef ref $! next
+    at <- view pressTime
+    writeIORef ref $! maybe next (\t -> O.recordTyping t intent next) at
     mapM_ send events
   where
     send e = do

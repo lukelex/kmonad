@@ -71,6 +71,7 @@ data DefButton
   | KLayerRem Text                         -- ^ Remove top instance of a layer when pressed
   | KTapNext DefButton DefButton           -- ^ Do 2 things based on behavior
   | KTapHold Int DefButton DefButton       -- ^ Do 2 things based on behavior and delay
+  | KFlowTap Int DefButton
   | KTapHoldNext Int DefButton DefButton (Maybe DefButton)
     -- ^ Mixture between KTapNext and KTapHold
   | KTapNextRelease DefButton DefButton    -- ^ Do 2 things based on behavior
@@ -136,6 +137,7 @@ data CfgToken = CfgToken
   , _combos :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   , _needsHistory :: Bool
   , _overridePlan :: Maybe Override.Overrides
+  , _needsFlow :: Bool
   }
 makeClassy ''CfgToken
 

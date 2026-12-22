@@ -8,6 +8,7 @@
     - [Full Example](#full-example)
 - [Combos](#combos)
 - [Chordal Hold](#chordal-hold)
+- [Flow Tap](#flow-tap)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -164,6 +165,29 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Flow Tap
+
+`flow-tap` takes a window in milliseconds and a button. It runs the button's
+tap action if the previous typing press was less than `milliseconds` ago.
+Otherwise the button behaves normally. Zero disables the shortcut.
+
+```lisp
+(defsrc a s j)
+(defhands (left a s) (right j))
+(defalias act (flow-tap 150 (chordal-hold 200 a lctl)))
+(deflayer base @act s j)
+```
+
+Tap S, then press A within 150 ms. A taps immediately, even if you keep
+holding it and press J. After a pause, A followed by J sends Ctrl+J.
+The 200 ms hold timeout applies only when Chordal Hold runs.
+
+The window starts at the input press, including when replay delays the
+decision. Releases never extend it. Letters, Space, comma, period,
+semicolon, apostrophe and slash count after mapping and overrides. Shift
+is allowed. Ctrl, Alt, Meta, other ordinary keys, raw presses and Repeat
+break the run. Each immediate letter tap starts a new window.
 
 # Chordal Hold
 

@@ -1046,6 +1046,10 @@
   not change which hand types a key. Move B or Y to suit your own reach.
   An unlisted key, like Space here, counts as a hold interruption.
 
+  Try `flow-tap` on D in multi-overlay. Tap S and press D within 150 ms:
+  D taps immediately, even if you hold it. Wait a moment, then hold D and
+  press J. Now the wrapped tap-hold-next-press button gives you Alt+J.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1060,6 +1064,7 @@
   tnp (tap-next-press x lsft)
   thp (tap-hold-next-press 2000 x lsft)
   act (chordal-hold 200 a lctl)
+  dalt (flow-tap 150 (tap-hold-next-press 200 d lalt))
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1070,7 +1075,7 @@
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  @thn @act _    _    _    _    _    _    _    _    _    _    _
+  @thn @act _    @dalt _   _    _    _    _    _    _    _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )

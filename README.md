@@ -57,6 +57,17 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Flow Tap
+
+Tap A immediately during fast typing. After a pause, A can act as Ctrl:
+
+```lisp
+(defsrc a s j)
+(deflayer base (flow-tap 150 (tap-hold-next-press 200 a lctl)) s j)
+```
+
+See [Flow Tap](doc/quick-reference.md#flow-tap) for timing and shortcut rules.
+
 #### Chordal Hold
 
 Use a home-row key as a modifier without turning quick same-hand rolls

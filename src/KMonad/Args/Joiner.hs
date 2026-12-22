@@ -252,25 +252,32 @@ joinConfig' = do
     , _allow = al
     , _ksd   = ksd
     , _combos = combos'
-    , _needsHistory = any usesOutputState es
+    , _needsHistory = any (usesButton needsState) es
+    , _needsFlow = any (usesButton isFlow) es
     , _overridePlan = overrides
     }
 
 -- Inspect nested buttons once at configuration time. Aliases are inspected
 -- at their definitions, so forward references need no special treatment.
-usesOutputState :: KExpr -> Bool
-usesOutputState expr = case expr of
+isFlow :: DefButton -> Bool
+isFlow (KFlowTap _ _) = True
+isFlow _ = False
+
+needsState :: DefButton -> Bool
+needsState KRepeat = True
+needsState (KAlternateRepeat _) = True
+needsState (KCapsWord _) = True
+needsState _ = False
+
+usesButton :: (DefButton -> Bool) -> KExpr -> Bool
+usesButton predicate expr = case expr of
   KDefAlias pairs -> any (checkButton . snd) pairs
   KDefLayer (DefLayer _ entries) -> anyOf (each . _LButton) checkButton entries
   KDefCombo _ _ pairs -> any (checkButton . snd) pairs
   _ -> False
   where
     checkButton (KEmit _) = False
-    checkButton b = anyOf cosmos needsState b
-    needsState KRepeat = True
-    needsState (KAlternateRepeat _) = True
-    needsState (KCapsWord _) = True
-    needsState _ = False
+    checkButton b = anyOf cosmos predicate b
 
 --------------------------------------------------------------------------------
 -- $settings
@@ -475,6 +482,7 @@ joinButton ns als =
     KAround o i        -> binary around o i
     KTapNext t h       -> binary tapNext t h
     KTapHold s t h     -> binary (tapHold (fi s)) t h
+    KFlowTap ms b      -> jst $ flowTap (fromIntegral ms) <$> go b
     KTapHoldNext s t h mtb -> timed tapHoldNext s t h mtb
     KTapNextRelease t h -> binary tapNextRelease t h
     KTapHoldNextRelease ms t h mtb -> timed tapHoldNextRelease ms t h mtb

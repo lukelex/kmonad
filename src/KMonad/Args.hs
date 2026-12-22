@@ -50,6 +50,7 @@ loadConfig cmd = do
     , _comboCfg     = _combos cgt
     , _trackOutput  = _needsHistory cgt
     , _overrideCfg  = _overridePlan cgt
+    , _trackFlow    = _needsFlow cgt
     }
 
 
