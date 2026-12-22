@@ -14,6 +14,19 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "defcombo" $ do
+    let load text = runRIO (mempty :: LogFunc) $ do
+          blocks <- either (throwString . show) pure (parseTokens text)
+          joinConfigIO ([cfg,KDefSrc (DefSrc Nothing [KEmit KeyJ,KEmit KeyK]),
+            KDefLayer (DefLayer "base" [LButton KBlock,LButton KBlock])] <> blocks)
+    it "joins scoped aliases and nested actions" $
+      (isJust . _combos <$> load "(defcombo 40 :layer base (j k) @x) (defalias x (tap-hold 100 esc lctl))")
+        `shouldReturn` True
+    it "validates source membership, scope, term and duplicate rules" $ do
+      load "(defcombo 40 (j a) esc)" `shouldThrow` message "Invalid defcombo: member missing from defsrc"
+      load "(defcombo 40 :layer nav (j k) esc)" `shouldThrow` message "Reference to non-existent layer: nav"
+      load "(defcombo 0 (j k) esc)" `shouldThrow` message "Invalid defcombo: term must be 1 to 60000 ms"
+      load "(defcombo 40 (j k) esc (k j) tab)" `shouldThrow` message "Invalid defcombo: Duplicate combo"
   it "parses a macOS registry-ID selector" $
     parseTokens "(defcfg input (iokit-registry-id 42))"
       `shouldBe` Right [KDefCfg [SIToken (KIOKitRegistryID 42)]]

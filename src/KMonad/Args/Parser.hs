@@ -189,6 +189,8 @@ exprP = paren . choice $
   , sexpr "defsrc"    $ KDefSrc   <$> defsrcP
   , sexpr "deflayer"  $ KDefLayer <$> deflayerP
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
+  , sexpr "defcombo"  $ KDefCombo <$> numP <*> optarg'P "layer" word
+      <*> some ((,) <$> paren (some keycodeP) <*> buttonP)
   ]
 
 --------------------------------------------------------------------------------

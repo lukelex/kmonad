@@ -42,6 +42,7 @@ module KMonad.Args.Types
 import KMonad.Prelude
 
 import KMonad.Model.Button
+import KMonad.Model.Combo (Combos)
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -126,6 +127,7 @@ data CfgToken = CfgToken
   , _flt   :: Bool                              -- ^ How to deal with unhandled events
   , _allow :: Bool                              -- ^ Whether to allow shell commands
   , _ksd   :: Maybe Int                         -- ^ Output delay between keys
+  , _combos :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   }
 makeClassy ''CfgToken
 
@@ -222,6 +224,7 @@ data KExpr
   | KDefSrc   DefSrc
   | KDefLayer DefLayer
   | KDefAlias DefAlias
+  | KDefCombo Int (Maybe LayerTag) [([Keycode], DefButton)]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

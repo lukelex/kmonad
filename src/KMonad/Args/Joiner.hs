@@ -25,6 +25,8 @@ module KMonad.Args.Joiner
 where
 
 import KMonad.Prelude
+import qualified KMonad.Model.Combo as Combo
+import qualified RIO.Map as Map
 import KMonad.Util
 
 import KMonad.Args.Types
@@ -82,9 +84,11 @@ data JoinError
   | InvalidComposeKey
   | LengthMismatch   Text Int Int
   | NotAKeycode      DefButton
+  | InvalidCombo Text
 
 instance Show JoinError where
   show e = case e of
+    InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
     MissingBlock      t   -> "Missing at least 1 block of type: "    <> T.unpack t
     DuplicateAlias    t   -> "Multiple aliases of the same name: "   <> T.unpack t
@@ -198,7 +202,7 @@ joinConfig' = do
   let als = extract _KDefAlias es
   let lys = extract _KDefLayer es
   let srcs = extract _KDefSrc es
-  (km, fl) <- joinKeymap srcs als lys
+  (km, fl, combos') <- joinKeymap srcs als lys
 
   pure $ CfgToken
     { _snk   = o
@@ -208,6 +212,7 @@ joinConfig' = do
     , _flt   = ft
     , _allow = al
     , _ksd   = ksd
+    , _combos = combos'
     }
 
 --------------------------------------------------------------------------------
@@ -454,7 +459,33 @@ joinSources als = foldM joiner mempty
 
 -- | Join the defsrc, defalias, and deflayer layers into a Keymap of buttons and
 -- the name signifying the initial layer to load.
-joinKeymap :: [DefSrc] -> [DefAlias] -> [DefLayer] -> J (LMap Button, LayerTag)
+type ComboConfig = (Map (Maybe LayerTag) (Combo.Combos Int), [(Keycode, Button)])
+
+joinCombos :: LNames -> Aliases -> Sources -> J (Maybe ComboConfig)
+joinCombos names aliases sources = do
+  blocks <- extract _KDefCombo <$> view kes
+  case blocks of
+    [] -> pure Nothing
+    (ms,_,_):_ -> do
+      let bad = throwError . InvalidCombo
+          keys = S.fromList (catMaybes (concat (M.elems sources)))
+      when (ms <= 0 || ms > 60000) $ bad "term must be 1 to 60000 ms"
+      rules <- fmap concat $ for blocks $ \(delay,scope,pairs) -> do
+        when (delay /= ms) $ bad "all blocks must use the same term"
+        for_ scope $ \name -> unless (S.member name names) $ throwError (MissingLayer name)
+        for pairs $ \(members,action) -> do
+          unless (all (`S.member` keys) members) $ bad "member missing from defsrc"
+          first <- maybe (throwError (InvalidCombo "empty combo")) pure (listToMaybe members)
+          button' <- joinButton names aliases action >>= maybe (throwError NestedTrans) pure
+          pure (scope,members,(first,button'))
+      let scopes = Map.fromList ((Nothing,()) : [(s,()) | (s,_,_) <- rules])
+          plan scope _ = either (throwError . InvalidCombo) pure $
+            Combo.compile (fromIntegral ms)
+              [(ks,i) | (i,(s,ks,_)) <- zip [0..] rules, isNothing s || s == scope]
+      plans <- Map.traverseWithKey plan scopes
+      pure (Just (plans,[b | (_,_,b) <- rules]))
+
+joinKeymap :: [DefSrc] -> [DefAlias] -> [DefLayer] -> J (LMap Button, LayerTag, Maybe ComboConfig)
 joinKeymap []   _   _   = throwError $ MissingBlock "defsrc"
 joinKeymap _    _   []  = throwError $ MissingBlock "deflayer"
 joinKeymap srcs als lys@(firstLayer:_) = do
@@ -466,7 +497,8 @@ joinKeymap srcs als lys@(firstLayer:_) = do
   srcs' <- joinSources als' srcs               -- Join all sources into 1 hashmap
   lys'  <- mapM (joinLayer als' nms srcs') lys -- Join all layers
   -- Return the layerstack and the name of the first layer
-  pure (L.mkLayerStack lys', _layerName firstLayer)
+  combos' <- joinCombos nms als' srcs'
+  pure (L.mkLayerStack lys', _layerName firstLayer, combos')
 
 -- | Check and join 1 deflayer.
 joinLayer ::
