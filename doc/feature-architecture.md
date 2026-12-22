@@ -353,6 +353,17 @@ Hold two overlays and measure B through Y on the derived layer. Release
 the first overlay while Home is down, then verify its release, the second
 overlay's mapping and the base mapping. Each round checks eight outputs.
 
+### Layer Lock regression benchmark
+
+```
+cabal bench typing --benchmark-options='layer-lock 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round locks a held overlay, releases the hold, and measures B through
+Y. It then clears the lock by name and checks the opposite release order:
+unlocking during a hold must leave the overlay active until release. The
+sink checks all eight outputs, including both returns to the base layer.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates
