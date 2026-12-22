@@ -74,6 +74,7 @@ data DefButton
   | KFlowTap Int DefButton
   | KQuickTap Int Int DefButton DefButton (Maybe DefButton)
   | KRetroTap Int DefButton DefButton
+  | KLeader Int [([Keycode],DefButton)]
   | KAutoShift Int Keycode
   | KTapHoldNext Int DefButton DefButton (Maybe DefButton)
     -- ^ Mixture between KTapNext and KTapHold
@@ -142,6 +143,7 @@ data CfgToken = CfgToken
   , _overridePlan :: Maybe Override.Overrides
   , _needsFlow :: Bool
   , _needsQuickTap :: Bool
+  , _needsLeader :: Bool
   }
 makeClassy ''CfgToken
 

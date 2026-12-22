@@ -62,6 +62,7 @@ module KMonad.Model.Button
   , flowTap
   , autoShift
   , quickTap
+  , leader
   , retroTap
   , tapMacro
   , tapMacroRelease
@@ -75,6 +76,7 @@ import KMonad.Prelude
 import KMonad.Model.Action
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
 
 import qualified RIO.HashSet as S
@@ -389,6 +391,12 @@ tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   where
     onTimeout :: MonadK m =>  m ()
     onTimeout = press $ fromMaybe h mtb
+
+-- | Compile once, and execute a winning binding as a tap.
+leader :: Int -> [([Keycode],Button)] -> Either Text Button
+leader ms rules = do
+  plan <- Leader.compile ms [(keys,b^.tapAction) | (keys,b) <- rules]
+  pure (onPress (startLeader plan))
 
 -- | After an idle timeout the hold is live, but an uninterrupted release
 -- still taps. Register the release of the hold before the late tap hook.

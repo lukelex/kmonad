@@ -7,6 +7,7 @@ import KMonad.Keyboard
 import KMonad.Model.BEnv
 import KMonad.Model.Combo
 import KMonad.Model.EventSrc
+import qualified KMonad.Model.LeaderSource as Leader
 import KMonad.Model.Keymap (Keymap, topLayer)
 import KMonad.Prelude
 import KMonad.Util (launch_)
@@ -15,9 +16,9 @@ import qualified RIO.Set as S
 import qualified RIO.Vector.Boxed as V
 
 comboSource :: HasLogFunc e
-  => KeySource -> Keymap -> Map (Maybe LayerTag) (Combos Int) -> V.Vector BEnv
+  => KeySource -> Keymap -> Map (Maybe LayerTag) (Combos Int) -> V.Vector BEnv -> Maybe Leader.Gate
   -> ContT r (RIO e) (EventSrc (RIO e), TVar (Maybe Word64))
-comboSource src km plans bindings = do
+comboSource src km plans bindings gate = do
   base <- maybe (throwString "Missing global combo plan") pure (M.lookup Nothing plans)
   channel <- newEmptyTMVarIO
   launch_ "receiver_proc" $ do
@@ -28,9 +29,10 @@ comboSource src km plans bindings = do
   ready <- newTVarIO []
   undecided <- newTVarIO Nothing
   alarm <- newTVarIO Nothing
-  let takeNext = readTVar ready >>= \case
+  let incoming = maybe (Just <$> takeTMVar channel) (`Leader.receive` channel) gate
+      takeNext = readTVar ready >>= \case
         e:es -> writeTVar ready es $> Left e
-        [] -> Right <$> ((Just <$> takeTMVar channel) `orElse` do
+        [] -> Right <$> (incoming `orElse` do
           timer <- readTVar alarm
           case timer of
             Nothing -> retrySTM
@@ -43,32 +45,40 @@ comboSource src km plans bindings = do
           Nothing -> (,Nothing) <$> liftIO clock
         let repeated e = isPress e && S.member (e^.keycode) held
             track e = (if isPress e then S.insert else S.delete) (e^.keycode) held
-        if maybe False repeated input then pure Nothing else do
-          plan <- if M.size plans == 1 then pure base else do
-            layer <- topLayer km
-            pure (M.findWithDefault base (Just layer) plans)
-          let (next,batch) = advance t input (selectPlan plan c)
-          when (deadline c /= deadline next) $ atomically $ writeTVar undecided (pendingSince next)
-          writeIORef state $! (next,maybe held track input)
-          -- Reuse an earlier wakeup across rapid chords. When it fires,
-          -- advance rechecks the current deadline before settling anything.
-          -- This bounds outstanding RTS timers even for a long combo term.
-          when (isNothing item) $ atomically $ writeTVar alarm Nothing
-          for_ (deadline next) $ \end -> do
-            scheduled <- readTVarIO alarm
-            unless (isJust scheduled) $ do
-              now <- liftIO clock
-              timer <- registerDelay (if end <= now then 0 else fromIntegral (end-now)*1000)
-              atomically $ writeTVar alarm (Just timer)
-          events <- for batch $ \case
-            Physical time e -> pure (capturedAt time e)
-            Chord time s i -> case bindings V.!? i of
-              Nothing -> throwString "Missing combo binding"
-              Just b -> pure (capturedAt time (comboEvent s (b^.binding) i))
-          case events of
-            [] -> pure Nothing
-            e:es -> do
-              unless (null es) $ atomically $ writeTVar ready es
-              pure (Just e)
+        if maybe False repeated input then pure Nothing else case gate of
+          Nothing -> recognize c (maybe held track input) t input []
+          Just g -> Leader.route g t input >>= \case
+            Just events | isJust input -> do
+              writeIORef state $! (c,maybe held track input)
+              deliver events
+            other -> recognize c (maybe held track input) t input (fromMaybe [] other)
+      recognize c held t input replayed = do
+        active <- if M.size plans == 1 then pure c else do
+          layer <- topLayer km
+          pure (selectPlan (M.findWithDefault base (Just layer) plans) c)
+        let (next,batch) = advance t input active
+        when (deadline c /= deadline next) $ atomically $ writeTVar undecided (pendingSince next)
+        writeIORef state $! (next,held)
+        -- Reuse an earlier wakeup across rapid chords. When it fires,
+        -- advance rechecks the current deadline before settling anything.
+        -- This bounds outstanding RTS timers even for a long combo term.
+        when (isNothing input) $ atomically $ writeTVar alarm Nothing
+        for_ (deadline next) $ \end -> do
+          scheduled <- readTVarIO alarm
+          unless (isJust scheduled) $ do
+            now <- liftIO clock
+            timer <- registerDelay (if end <= now then 0 else fromIntegral (end-now)*1000)
+            atomically $ writeTVar alarm (Just timer)
+        events <- for batch $ \case
+          Physical time e -> pure (capturedAt time e)
+          Chord time s i -> case bindings V.!? i of
+            Nothing -> throwString "Missing combo binding"
+            Just b -> pure (capturedAt time (comboEvent s (b^.binding) i))
+        deliver (if null replayed then events else events <> replayed)
+      deliver events = case events of
+        [] -> pure Nothing
+        e:es -> do
+          unless (null es) $ atomically $ writeTVar ready es
+          pure (Just e)
   pure (EventSrc takeNext handleNext, undecided)
   where clock = (`div` 1000000) <$> getMonotonicTimeNSec

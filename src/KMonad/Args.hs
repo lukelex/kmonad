@@ -52,6 +52,7 @@ loadConfig cmd = do
     , _overrideCfg  = _overridePlan cgt
     , _trackFlow    = _needsFlow cgt
     , _trackQuickTap = _needsQuickTap cgt
+    , _leaderEnabled = _needsLeader cgt
     }
 
 

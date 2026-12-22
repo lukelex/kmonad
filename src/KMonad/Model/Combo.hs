@@ -1,7 +1,7 @@
 -- | Recognition over fresh, balanced physical transitions. Times are
 -- monotonic milliseconds. Call 'advance' with Nothing at the next deadline.
 module KMonad.Model.Combo
-  ( Combos, Accepted(..), compile, advance, deadline, pendingSince, selectPlan ) where
+  ( Combos, Accepted(..), compile, noCombos, advance, deadline, pendingSince, selectPlan ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude
@@ -29,6 +29,11 @@ data Combos a = Combos
   -- Nothing means another member already released the chord.
   , owned :: !(Map Keycode (Maybe (Rule a)))
   }
+
+-- Leader-only configurations share the physical event source, but never
+-- start a pending chord or need a combo deadline.
+noCombos :: Combos a
+noCombos = Combos 0 M.empty Nothing M.empty
 
 compile :: Word64 -> [([Keycode], a)] -> Either Text (Combos a)
 compile ms rules

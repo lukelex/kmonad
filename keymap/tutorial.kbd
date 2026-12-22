@@ -786,9 +786,8 @@
   `layer-delay`, once pressed, temporarily switches to some layer for some
   milliseconds. Just like `layer-toggle` this will never permanently mess-up the
   layer stack. This button was initially implemented to provide some
-  'leader-key' style behavior. Although I think in the future better solutions
-  will be available. For now this will temporarily add a layer to the top of the
-  stack:
+  'leader-key' style behavior. For sequences see `leader` below. To
+  temporarily add a layer to the top of the stack:
     (layer-delay 500 my-layer)
 
   `layer-next`, once pressed, primes KMonad to handle the next press from some
@@ -1062,6 +1061,13 @@
   goes down after 200 ms, but you still get k when you let go. Press J
   while holding K and you get Ctrl+J without a trailing k.
 
+  Try `leader` on L in multi-overlay. Tap L, release it, then press W
+  and Q to type "ok". Each press gives you 500 ms for the next one.
+  Try L, J, K to send End, or L, J and wait for Home. If you press
+  L, W, E instead, KMonad replays W and E through your current layer.
+  Sequences use physical positions, so K here selects End without also
+  activating the retro-tap binding above.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1080,6 +1086,7 @@
   af (auto-shift 175 f)
   qh (quick-tap 150 200 h lctl)
   rk (retro-tap 200 k lctl)
+  seqs (leader 500 (w q) (tap-macro o k) (j) home (j k) end)
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1090,7 +1097,7 @@
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  @thn @act _    @dalt @af _    @qh  _    @rk  _    _    _    _
+  @thn @act _    @dalt @af _    @qh  _    @rk  @seqs _   _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )
@@ -1162,8 +1169,7 @@
 
   would commonly select everything in the next container.
 
-  I think expansion of this button-style is probably the future of leader-key,
-  hydra-style functionality support in KMonad.
+  For a sequence of several physical keys, see `leader` above.
 
   -------------------------------------------------------------------------- |#
 

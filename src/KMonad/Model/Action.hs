@@ -62,6 +62,7 @@ import KMonad.Prelude hiding (timeout)
 
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
 
 --------------------------------------------------------------------------------
@@ -175,6 +176,7 @@ class MonadKIO m => MonadK m where
   recentTap _ = pure False
   rememberTap :: m ()
   rememberTap = pure ()
+  startLeader :: Leader.Plan Action -> m ()
   hasModifier :: m Bool
   hasModifier = pure False
   repeatStroke :: Switch -> O.Repeat -> m ()

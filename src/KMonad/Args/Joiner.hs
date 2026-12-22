@@ -87,6 +87,7 @@ data JoinError
   | LengthMismatch   Text Int Int
   | NotAKeycode      DefButton
   | InvalidCombo Text
+  | InvalidLeader Text
   | InvalidAlternate
   | InvalidAutoShift
   | InvalidOverride Text
@@ -95,6 +96,7 @@ data JoinError
 instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
+    InvalidLeader msg -> "Invalid leader: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
     InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
@@ -257,6 +259,7 @@ joinConfig' = do
     , _needsHistory = any (usesButton needsState) es
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
+    , _needsLeader = any (usesButton isLeader) es
     , _overridePlan = overrides
     }
 
@@ -269,6 +272,10 @@ isFlow _ = False
 isQuickTap :: DefButton -> Bool
 isQuickTap KQuickTap{} = True
 isQuickTap _ = False
+
+isLeader :: DefButton -> Bool
+isLeader KLeader{} = True
+isLeader _ = False
 
 needsState :: DefButton -> Bool
 needsState KRepeat = True
@@ -493,6 +500,9 @@ joinButton ns als =
     KFlowTap ms b      -> jst $ flowTap (fromIntegral ms) <$> go b
     KQuickTap window ms t h mtb -> timed (quickTap (fromIntegral window)) ms t h mtb
     KRetroTap ms t h -> binary (retroTap (fi ms)) t h
+    KLeader ms rules -> do
+      targets <- traverse (traverse go) rules
+      either (throwError . InvalidLeader) ret (leader ms targets)
     KAutoShift ms k
       | ms <= 0 || O.modifier k -> throwError InvalidAutoShift
       | otherwise -> ret (autoShift (fi ms) k)

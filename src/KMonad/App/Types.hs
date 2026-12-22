@@ -21,6 +21,7 @@ import KMonad.Model.Button
 import qualified KMonad.Model.Output as O
 import qualified KMonad.Model.Override as Override
 import KMonad.Model.Combo (Combos)
+import qualified KMonad.Model.LeaderSource as Leader
 import qualified RIO.Vector.Boxed as V
 import KMonad.Model.BEnv
 import KMonad.Util
@@ -62,6 +63,7 @@ data AppCfg = AppCfg
   , _overrideCfg :: Maybe Override.Overrides
   , _trackFlow :: Bool
   , _trackQuickTap :: Bool
+  , _leaderEnabled :: Bool
   }
 makeClassy ''AppCfg
 
@@ -93,6 +95,7 @@ data AppEnv = AppEnv
   -- and virtual combos. Keep only the previous tap, never a per-key log.
   , _tapMemory :: Maybe (IORef (Maybe (MVar Switch, Word64)))
   , _previousTap :: Maybe (MVar Switch, Word64)
+  , _leaderGate :: Maybe Leader.Gate
   }
 makeClassy ''AppEnv
 
@@ -129,6 +132,12 @@ instance MonadK (RIO KEnv) where
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
   boundStroke e = routeStroke False (bindingEvent Press) e
+  startLeader plan = view leaderGate >>= \case
+    Nothing -> throwString "Leader requires input recognition"
+    Just gate -> do
+      env <- ask
+      liftIO $ Leader.activate gate plan $ \a t ->
+        runRIO (env & pressTime .~ Just t & previousTap .~ Nothing) (runAction a)
   recentTap window = do
     owner <- view (bEnv.lastSwitch)
     previous <- view previousTap
@@ -153,6 +162,7 @@ instance MonadK (RIO KEnv) where
 -- is the stroke observed by Caps Word and repeat history.
 routeStroke :: (HasAppEnv e, HasLogFunc e)
   => Bool -> RIO e KeyEvent -> KeyEvent -> RIO e ()
+{-# INLINE routeStroke #-}
 routeStroke raw owner e = view overrideState >>= \case
   Nothing -> sendOutput (kind e)
   Just ref -> do
@@ -170,6 +180,7 @@ routeStroke raw owner e = view overrideState >>= \case
 -- Output decisions run on the input loop before handing events to the
 -- existing paced writer. A repeat never calls stroke recursively.
 sendOutput :: (HasAppEnv e, HasLogFunc e) => O.Intent -> RIO e ()
+{-# INLINE sendOutput #-}
 sendOutput intent = view outputState >>= \case
   Nothing -> case intent of
     O.Raw e -> send e

@@ -20,6 +20,7 @@ record :: Effect -> Sim ()
 record e = Sim $ modify' $ \w -> w { effects = e : effects w }
 
 instance MonadK Sim where
+  startLeader _ = error "Leader requires the live recognition source"
   myBinding = pure KeyA
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected Caps Word"

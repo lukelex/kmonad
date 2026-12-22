@@ -30,6 +30,9 @@ import KMonad.Model.EventSrc
 import GHC.Clock (getMonotonicTimeNSec)
 import qualified KMonad.Model.Output as O
 import KMonad.Model.ComboSource
+import qualified KMonad.Model.Combo as Combo
+import qualified KMonad.Model.LeaderSource as Leader
+import qualified RIO.Map as Map
 import qualified RIO.Vector.Boxed as V
 import qualified KMonad.Model.Dispatch as Dp
 import qualified KMonad.Model.Hooks    as Hs
@@ -91,7 +94,11 @@ initAppEnv cfg = do
 
   -- Initialize the pull-chain components
   phl <- Km.mkKeymap (cfg^.firstLayer) (cfg^.keymapCfg)
+  gate <- if cfg^.leaderEnabled then Just <$> Leader.newGate else pure Nothing
   (bindings,events,barrier) <- case cfg^.comboCfg of
+    Nothing | isJust gate -> do
+      (es,waiting) <- comboSource src phl (Map.singleton Nothing Combo.noCombos) V.empty gate
+      pure (V.empty,es,Just waiting)
     Nothing -> do
       let receive = do
             e <- awaitKey src
@@ -104,7 +111,7 @@ initAppEnv cfg = do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
         env <- initBEnv b k
         pure (env & virtualId .~ Just i))
-      (es,waiting) <- comboSource src phl plans bs
+      (es,waiting) <- comboSource src phl plans bs gate
       pure (bs,es,Just waiting)
   dsp <- Dp.mkDispatch events
   hooks <- Hs.mkHooks $ Dp.pull dsp
@@ -149,6 +156,7 @@ initAppEnv cfg = do
     , _pressTime = Nothing
     , _tapMemory = memory
     , _previousTap = Nothing
+    , _leaderGate = gate
     }
 
 --------------------------------------------------------------------------------

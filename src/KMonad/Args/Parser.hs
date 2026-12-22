@@ -348,6 +348,7 @@ keywordButtons =
   , (,) "flow-tap"                 $ KFlowTap               <$> numP     <*> buttonP
   , (,) "quick-tap"                $ KQuickTap <$> numP <*> numP <*> buttonP <*> buttonP <*> timeoutP
   , (,) "retro-tap"                $ KRetroTap <$> numP <*> buttonP <*> buttonP
+  , (,) "leader"                   $ KLeader <$> numP <*> some ((,) <$> paren (some keycodeP) <*> buttonP)
   , (,) "auto-shift"               $ KAutoShift             <$> numP     <*> keycodeP
   , (,) "tap-hold-next"            $ KTapHoldNext           <$> numP     <*> buttonP <*> buttonP <*> timeoutP
   , (,) "tap-next-release"         $ KTapNextRelease        <$> buttonP  <*> buttonP

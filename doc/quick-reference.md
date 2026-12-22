@@ -12,6 +12,7 @@
 - [Auto Shift](#auto-shift)
 - [Quick Tap](#quick-tap)
 - [Retro Tapping](#retro-tapping)
+- [Leader Key](#leader-key)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -168,6 +169,34 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Leader Key
+
+`leader` takes a timeout in milliseconds (1–60000), followed by pairs
+of physical key sequences and buttons. Tap the binding to start. You can
+release it before typing the sequence.
+
+```lisp
+(defsrc caps j k w q)
+(defalias lead (leader 500
+  (j)   home
+  (j k) end
+  (w q) (tap-macro : w q ret)))
+(deflayer base @lead j k w q)
+```
+
+- Caps, J, K sends End immediately. Caps, J followed by 500 ms of
+  inactivity sends Home because J is also the start of a longer sequence.
+- Each matching press restarts the timeout. Releases do not. A complete
+  sequence with no longer alternative taps its button immediately. Use a
+  button with a tap action, such as a macro, shortcut or layer switch.
+- On a wrong key, the entire attempted sequence, including the wrong
+  key, runs through the keymap once. An unfinished sequence also replays
+  on timeout. The Leader binding itself is consumed.
+- Keys match by physical name before layer remapping and combos. You can
+  use positions outside `defsrc`. Replayed keys bypass combo recognition.
+  Previously held keys still release normally. A repeated position such
+  as `(j j)` requires releasing J between presses.
 
 # Retro Tapping
 

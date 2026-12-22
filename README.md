@@ -57,6 +57,19 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Leader Key
+
+Tap Space, then W and Q to type `:wq` followed by Enter, or tap Space
+then H to send Home. This example dedicates Space to Leader.
+
+```lisp
+(defsrc spc w q h)
+(defalias lead (leader 500 (w q) (tap-macro : w q ret) (h) home))
+(deflayer base @lead w q h)
+```
+
+See [Leader Key](doc/quick-reference.md#leader-key) for prefix and timeout rules.
+
 #### Retro Tapping
 
 Hold A for Ctrl, then press J for Ctrl+J. Release A without pressing
