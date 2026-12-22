@@ -27,6 +27,14 @@ spec = do
       load "(defcombo 40 :layer nav (j k) esc)" `shouldThrow` message "Reference to non-existent layer: nav"
       load "(defcombo 0 (j k) esc)" `shouldThrow` message "Invalid defcombo: term must be 1 to 60000 ms"
       load "(defcombo 40 (j k) esc (k j) tab)" `shouldThrow` message "Invalid defcombo: Duplicate combo"
+    it "rejects inconsistent windows and transparent outputs" $ do
+      load "(defcombo 40 (j k) esc) (defcombo 50 :layer base (j k) tab)"
+        `shouldThrow` message "Invalid defcombo: all blocks must use the same term"
+      load "(defcombo 40 (j k) _)"
+        `shouldThrow` message "Encountered 'Transparent' outside of top-level layer"
+    it "checks empty member lists supplied directly by library callers" $
+      build [layer "base" KBlock, KDefCombo 40 Nothing [([],KBlock)]]
+        `shouldThrow` message "Invalid defcombo: empty combo"
   it "parses a macOS registry-ID selector" $
     parseTokens "(defcfg input (iokit-registry-id 42))"
       `shouldBe` Right [KDefCfg [SIToken (KIOKitRegistryID 42)]]

@@ -53,10 +53,8 @@ selectPlan plan c = c { byMember = byMember plan, term = term plan }
 
 -- Settle the longest completed prefix. Preserve timestamps for downstream
 -- tap decisions, including any extra keys of a failed longer match.
-settle :: Combos a -> (Combos a, [Accepted a])
-settle c = case pending c of
-  Nothing -> (c,[])
-  Just p ->
+settle :: Combos a -> Pending a -> (Combos a, [Accepted a])
+settle c p =
     let cleared = c { pending = Nothing }
         keys = reverse (presses p)
         replay = map (\(t,k) -> Physical t (mkPress k))
@@ -68,7 +66,7 @@ settle c = case pending c of
 
 advance :: Word64 -> Maybe KeyEvent -> Combos a -> (Combos a, [Accepted a])
 advance now input c
-  | Just end <- deadline c, now >= end = flush
+  | Just p <- pending c, now >= expires p = flush p
   | Nothing <- input = (c,[])
   | Just e <- input =
     let k = e^.keycode
@@ -77,16 +75,16 @@ advance now input c
           let ps = (now,k) : presses p
               (exact,longer) = L.partition ((== length ps) . S.size . fst) rs
               best = maybe (complete p) (Just . (now,)) (listToMaybe exact)
-              next = c { pending = Just (Pending (expires p) ps longer best) }
-          in if null longer then settle next else (next,[])
+              next = Pending (expires p) ps longer best
+          in if null longer then settle c next else (c { pending = Just next },[])
     in case (e^.switch, pending c) of
       (Press, Nothing) -> case M.lookup k (byMember c) of
         Nothing -> pass
         Just rs -> extend (Pending (now + term c) [] [] Nothing) rs
       (Press, Just p) -> case filter (S.member k . fst) (candidates p) of
-        [] -> flush
+        [] -> flush p
         rs -> extend p rs
-      (Release, Just _) -> flush
+      (Release, Just p) -> flush p
       (Release, Nothing) -> case M.lookup k (owned c) of
         Nothing -> pass
         Just Nothing -> (c { owned = M.delete k (owned c) },[])
@@ -94,6 +92,6 @@ advance now input c
           let rest = S.foldr (\key -> M.insert key Nothing) (owned c) ks
           in (c { owned = M.delete k rest }, [Chord now Release a])
   where
-    flush = let (next,batch) = settle c
-                (final,more) = advance now input next
-            in (final,batch <> more)
+    flush p = let (next,batch) = settle c p
+                  (final,more) = advance now input next
+              in (final,batch <> more)

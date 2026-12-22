@@ -33,6 +33,24 @@ pipeline checkPipeline = do
 
 spec :: Spec
 spec = do
+  it "runs unblocked batches before the interrupted release and original replay tail" $
+    pipeline $ \_ d _ s -> do
+      D.rerun d [mkPress KeyC]
+      D.rerun d [mkRelease KeyC]
+      D.beforeEvent d (mkRelease KeyA) $ do
+        D.rerun d [mkPress KeyB]
+        D.rerun d [mkRelease KeyB]
+      actual <- replicateM 5 (pullESrc (S.pull s))
+      liftIO $ actual `shouldBe` [mkPress KeyB,mkRelease KeyB,mkRelease KeyA,mkPress KeyC,mkRelease KeyC]
+
+  forM_ [False,True] $ \timed ->
+    it ("uses ordinary tap timers without a captured press, timeline=" <> show timed) $
+      pipeline $ \_ d h _ -> do
+        hooks <- if timed then newTVarIO Nothing >>= \b -> H.withCaptureTime d b h else pure h
+        H.registerTap hooks (Hook (Just (Timeout 1 (D.rerun d [mkPress KeyA]))) (const (pure Catch)))
+        actual <- pullESrc (H.pull hooks)
+        liftIO $ actual `shouldBe` mkPress KeyA
+
   forM_ [(119,False),(120,True),(121,True)] $ \(t,expired) ->
     it ("orders buffered input at " <> show t <> " ms against a 120 ms deadline") $
       pipeline $ \_ d h _ -> do

@@ -11,6 +11,7 @@ import KMonad.Model.Combo
 import KMonad.Prelude
 import Test.Hspec
 import Test.QuickCheck (property)
+import qualified RIO.Text as T
 
 -- A marker proves earlier effects have drained. Left waits for a particular
 -- output, so an idle deadline must fire without further receiver activity.
@@ -18,7 +19,10 @@ checkApp :: Text -> [Either KeyEvent KeyEvent] -> [KeyEvent] -> Expectation
 checkApp = checkWithDelay 0
 
 checkWithDelay :: Int -> Text -> [Either KeyEvent KeyEvent] -> [KeyEvent] -> Expectation
-checkWithDelay delayBeforeRelease text steps expected = do
+checkWithDelay = checkConfigured id
+
+checkConfigured :: (AppCfg -> AppCfg) -> Int -> Text -> [Either KeyEvent KeyEvent] -> [KeyEvent] -> Expectation
+checkConfigured configure delayBeforeRelease text steps expected = do
   input <- newIORef (steps <> map Right (tap KeyZ))
   output <- newIORef []
   observed <- newTVarIO []
@@ -43,7 +47,7 @@ checkWithDelay delayBeforeRelease text steps expected = do
         modifyTVar' observed (e:)
         when (e == mkRelease KeyZ) $ putTMVar done ()
     let app = AppCfg sink source (_km c) (_fstL c) False False 0 Nothing (_combos c)
-    race (runApp app) (atomically $ takeTMVar done)
+    race (runApp (configure app)) (atomically $ takeTMVar done)
   result `shouldBe` Just (Right ())
   reverse <$> readIORef output `shouldReturn` (expected <> tap KeyZ)
 
@@ -74,6 +78,31 @@ spec :: Spec
 spec = do
   describe "live combo input" $ do
     let base = "(defsrc j k a z) (deflayer base x y (layer-toggle nav) z) (deflayer nav _ _ _ _) "
+    it "reports invalid combo plans supplied through AppCfg" $ do
+      let run change = checkConfigured (\app -> app { _comboCfg = change <$> _comboCfg app })
+            0 (base <> "(defcombo 500 (j k) esc)") (map Right pair) []
+          hasMessage msg err = msg `T.isInfixOf` pack (displayException (err :: SomeException))
+      run (\(_,bs) -> (mempty,bs)) `shouldThrow` hasMessage "Missing global combo plan"
+      run (\(plans,_) -> (plans,[])) `shouldThrow` hasMessage "Missing combo binding"
+    it "expires a prefix captured while a previous action was paused" $
+      checkApp "(defsrc j k a z) (deflayer base x y (pause 60) z) (defcombo 10 (j k) tab)"
+        [Right (mkPress KeyA),Right (mkPress KeyJ),Left (mkPress KeyX),
+         Right (mkRelease KeyJ),Right (mkRelease KeyA)] (tap KeyX)
+    it "pairs before-after-next with a virtual release" $
+      checkApp "(defsrc j k a z) (deflayer base j k (before-after-next x y) z) (defcombo 500 (j k) tab)"
+        (map Right (tap KeyA <> pair)) (tap KeyX <> [mkPress KeyTab] <> tap KeyY <> [mkRelease KeyTab])
+    forM_ ["tap-next","tap-next-press","tap-hold-next-press 500"] $ \name -> do
+      let config = "(defsrc j k a z) (deflayer base j k (" <> name <> " esc lctl) z) (defcombo 500 (j k) tab)"
+      it (unpack name <> " taps when no chord intervenes") $
+        checkApp config (map Right (tap KeyA)) (tap KeyEsc)
+      it (unpack name <> " holds for an intervening chord") $
+        checkApp config (map Right ([mkPress KeyA] <> pair <> [mkRelease KeyA]))
+          ([mkPress KeyLeftCtrl] <> tap KeyTab <> [mkRelease KeyLeftCtrl])
+    forM_ ["tap-next-press","tap-hold-next-press 500"] $ \name ->
+      it (unpack name <> " ignores the release of a previously pressed chord") $
+        checkApp ("(defsrc j k a z) (deflayer base j k (" <> name <> " esc lctl) z) (defcombo 500 (j k) tab)")
+          (map Right [mkPress KeyJ,mkPress KeyK,mkPress KeyA,mkRelease KeyJ,mkRelease KeyK,mkRelease KeyA])
+          (tap KeyTab <> tap KeyEsc)
     forM_ ["tap-hold","tap-hold-next","tap-hold-next-press","tap-hold-next-release"] $ \name -> do
       let config = "(defsrc j k z) (deflayer base (" <> name <> " 20 esc lctl) k z) (defcombo 500 (j k) tab)"
       it (unpack name <> " counts time spent waiting for an unsuccessful combo") $
@@ -122,10 +151,6 @@ spec = do
       checkApp (base <> "(defcombo 40 (j k) esc (j k a) tab)")
         (map Right [mkPress KeyJ,mkPress KeyJ,mkPress KeyK] <> [Left (mkPress KeyEsc)]
           <> map Right [mkRelease KeyJ,mkRelease KeyK]) (tap KeyEsc)
-    it "replays a chord through a dual-role interrupt only once" $
-      checkApp "(defsrc j k a z) (deflayer base j k (tap-next-press esc lctl) z) (defcombo 500 (j k) tab)"
-        (map Right ([mkPress KeyA] <> pair <> [mkRelease KeyA]))
-        ([mkPress KeyLeftCtrl] <> tap KeyTab <> [mkRelease KeyLeftCtrl])
     it "allows a sticky modifier to act on a chord" $
       checkApp "(defsrc j k a z) (deflayer base j k (sticky-key 500 lsft) z) (defcombo 500 (j k) tab)"
         (map Right (tap KeyA <> pair) <> [Left (mkRelease KeyLeftShift)])
@@ -165,4 +190,6 @@ spec = do
     let invalid = either (const True) (const False)
     invalid (compile 30 [([KeyA,KeyA],())]) `shouldBe` True
     invalid (compile 30 [([KeyA,KeyB],()),([KeyB,KeyA],())]) `shouldBe` True
-    invalid (compile 0 []) `shouldBe` True
+    let failure = either Just (const Nothing)
+    failure (compile 0 []) `shouldBe` Just "Combo term must be positive"
+    failure (compile 10 [([KeyJ],())]) `shouldBe` Just "Combos need at least two distinct keys without duplicates"
