@@ -39,6 +39,7 @@ import KMonad.Model.Action hiding (register, registerTap)
 import qualified KMonad.Model.Dispatch as D
 import GHC.Clock (getMonotonicTimeNSec)
 import qualified RIO.Map as Map
+import qualified RIO.Seq as Seq
 import KMonad.Model.EventSrc
 import KMonad.Keyboard
 import KMonad.Util
@@ -77,7 +78,7 @@ type Store = Map Unique Entry
 -- different targets and callbacks.
 data Hooks = Hooks
   { eventSrc    :: EventSrc IO   -- ^ Where we get our events from
-  , _injectTmr  :: TQueue Unique  -- ^ Never block timer callbacks on the consumer
+  , _injectTmr  :: TVar (Seq.Seq Unique)
   , _hooks      :: TVar Store    -- ^ Store of hooks
   , timeline    :: Maybe Timeline
   }
@@ -100,7 +101,7 @@ withCaptureTime d barrier hs = do
 -- | Create a new 'Hooks' environment which reads events from the provided action
 mkHooks' :: MonadUnliftIO m => EventSrc m -> m Hooks
 mkHooks' s = withRunInIO $ \u -> do
-  itr <- newTQueueIO
+  itr <- newTVarIO Seq.empty
   hks <- newTVarIO Map.empty
   pure $ Hooks (unliftESrc u s) itr hks Nothing
 
@@ -159,7 +160,7 @@ registerTap hs h = case (timeline hs, h^.hTimeout) of
         modifyTVar' (timers clock) (Map.insert (end,tag) flag)
   _ -> register hs h
 
-scheduleTimeout :: TQueue Unique -> Unique -> Int -> IO ()
+scheduleTimeout :: TVar (Seq.Seq Unique) -> Unique -> Int -> IO ()
 scheduleTimeout queue tag micros
 #ifndef mingw32_HOST_OS
   -- The timer manager runs callbacks on a shared thread. Never wait there
@@ -170,7 +171,14 @@ scheduleTimeout queue tag micros
 #endif
   -- Keep zero-delay hooks asynchronous, including when invoked by a hook.
   | otherwise = void $ async (threadDelay micros >> notify)
-  where notify = atomically $ writeTQueue queue tag
+  where notify = atomically $ modifyTVar' queue (Seq.|> tag)
+
+-- One transactional read on the common path where no timer is ready.
+tryTimeout :: TVar (Seq.Seq Unique) -> STM (Maybe Unique)
+{-# INLINE tryTimeout #-}
+tryTimeout queue = Seq.viewl <$> readTVar queue >>= \case
+  Seq.EmptyL -> pure Nothing
+  tag Seq.:< rest -> writeTVar queue rest $> Just tag
 
 -- | Claim the hook atomically so only one consumer can run it.
 takeHook :: TVar Store -> Unique -> STM (Maybe Entry)
@@ -264,7 +272,7 @@ pull :: (HasLogFunc e)
 {-# INLINE pull #-}
 pull h@Hooks{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { -- Handle any timer event first, and then try to read from the source
-    tryESrc = tryReadTQueue (h^.injectTmr) >>= \case
+    tryESrc = tryTimeout (h^.injectTmr) >>= \case
       Just tag -> pure (Left tag)
       Nothing -> case timeline h of
         Nothing -> Right <$> tryESrc
