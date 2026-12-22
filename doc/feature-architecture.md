@@ -321,6 +321,17 @@ Each round taps Backspace, holds the repeated Backspace across B (mapped
 to Y), then uses the same binding as Ctrl for J. The sink checks all ten
 transitions. The probe times B through Y while the repeat is active.
 
+### Retro Tapping regression benchmark
+
+```
+cabal bench typing --benchmark-options='retro-tap 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round taps X and chords Ctrl+Y. The probe times the interrupting
+B press through Y. Every 100 rounds the source waits for right Ctrl to
+go down before releasing I. The sink checks that Ctrl goes up before
+the late D tap and that ordinary chords never add a late tap.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
