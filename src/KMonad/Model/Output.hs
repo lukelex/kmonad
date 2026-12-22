@@ -1,7 +1,7 @@
 -- | Resolved keyboard output. Only normal strokes update history; generated
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
-  ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier ) where
+  ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude
@@ -16,6 +16,9 @@ data Intent
   | Raw KeyEvent
   | Begin KeyEvent Repeat
   | End KeyEvent
+  | CapsWord Word64
+
+data WordMode = WordMode !Word64 !Word64 -- idle interval and last activation (ms)
 
 data Output = Output
   { held :: !(Set Keycode)
@@ -25,10 +28,12 @@ data Output = Output
   -- stroke until its release even when another key changes history.
   , claims :: !(Map Keycode Int)
   , active :: !(Map KeyEvent [[Keycode]])
+  , wordMode :: !(Maybe WordMode)
+  , shifted :: !(Set Keycode)
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty
 
 modifier :: Keycode -> Bool
 modifier k = k `elem` [KeyLeftCtrl,KeyRightCtrl,KeyLeftShift,KeyRightShift,
@@ -44,10 +49,67 @@ opposite custom mods k = M.lookup k custom <|> L.lookup k defaults
             <> if ctrl then [(KeyZ,KeyY)] else []
     defaults = concatMap (\(a,b) -> [(a,b),(b,a)]) pairs
 
-resolve :: Intent -> Output -> (Output,[KeyEvent])
-resolve intent state = case intent of
-  Stroke e -> observe True e
-  Raw e -> observe False e
+-- Idle expiry is checked on demand. Neither a timer nor an idle callback
+-- should lift Shift in the middle of a held letter.
+needsTime :: Intent -> Output -> Bool
+needsTime (CapsWord _) _ = True
+needsTime (Stroke e) state = isPress e && isJust (wordMode state)
+needsTime _ _ = False
+
+isShift :: Keycode -> Bool
+isShift k = k == KeyLeftShift || k == KeyRightShift
+
+-- Keycode follows the Linux keyboard rows, not alphabetic order.
+capitalize :: Keycode -> Bool
+capitalize k = (KeyQ <= k && k <= KeyP) || (KeyA <= k && k <= KeyL)
+            || (KeyZ <= k && k <= KeyM) || k == KeyMinus
+
+continues :: Keycode -> Bool
+continues k = capitalize k || isShift k || (Key1 <= k && k <= Key0)
+  || k `elem` [KeyKp0,KeyKp1,KeyKp2,KeyKp3,KeyKp4,KeyKp5,KeyKp6,KeyKp7,KeyKp8,KeyKp9,
+               KeyBackspace,KeyDelete]
+
+-- Synthetic Shift shares ownership with repeat and real modifiers. Drop it
+-- before a digit or separator even if an earlier letter is still down.
+setShifted :: Set Keycode -> Output -> (Output,[KeyEvent])
+setShifted keys state
+  | null keys == null (shifted state) = (next,[])
+  | null keys = releaseClaims [KeyLeftShift] next
+  | otherwise = (next { claims = M.insertWith (+) KeyLeftShift 1 (claims state) },
+                 [mkPress KeyLeftShift | not (down state KeyLeftShift)])
+  where next = state { shifted = keys }
+
+down :: Output -> Keycode -> Bool
+down state k = S.member k (held state) || M.member k (claims state)
+
+releaseClaims :: [Keycode] -> Output -> (Output,[KeyEvent])
+releaseClaims keys state =
+  let dropClaim n = if n == 1 then Nothing else Just (n-1)
+      new = foldl' (\m k -> M.update dropClaim k m) (claims state) keys
+      next = state { claims = new }
+  in (next,map mkRelease (filter (not . down next) (reverse keys)))
+
+-- Time is monotonic milliseconds. A zero interval disables idle expiry.
+resolve :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
+resolve now intent state = case intent of
+  CapsWord ms -> setShifted S.empty state { wordMode = case current of
+    Nothing -> Just (WordMode ms now)
+    Just _ -> Nothing }
+  Stroke e | isPress e, isJust (wordMode state) ->
+    let k = e^.keycode
+        mode = do
+          WordMode ms _ <- current
+          guard (continues k && all isShift (modifiers state))
+          pure (WordMode ms now)
+        keys | isNothing mode = S.empty
+             | isShift k = shifted state
+             | capitalize k = S.insert k (shifted state)
+             | otherwise = S.empty
+        (prepared,before) = setShifted keys state { wordMode = mode }
+        (next,out) = observe True e prepared
+    in (next,before <> out)
+  Stroke e -> ordinary True e
+  Raw e -> ordinary False e
   Begin owner kind ->
     let keys = fromMaybe [] $ do
           (source,mods) <- history state
@@ -56,22 +118,30 @@ resolve intent state = case intent of
             Alternate custom -> opposite custom mods source
           -- A second key-down on an already held key cannot produce a
           -- distinct stroke without releasing someone else's key.
-          guard (not (down target))
+          guard (not (down state target))
           pure (mods <> [target])
         new = foldl' (\m k -> M.insertWith (+) k 1 m) (claims state) keys
         owners = M.insertWith (<>) owner [keys] (active state)
-    in (state { claims = new, active = owners }, map mkPress (filter (not . down) keys))
+    in (state { claims = new, active = owners }, map mkPress (filter (not . down state) keys))
   End owner -> case M.lookup owner (active state) of
     Just (keys:rest) ->
       let owners = if null rest then M.delete owner (active state) else M.insert owner rest (active state)
-          dropClaim n = if n == 1 then Nothing else Just (n-1)
-          new = foldl' (\m k -> M.update dropClaim k m) (claims state) keys
-          free k = M.notMember k new && S.notMember k (held state)
-      in (state { claims = new, active = owners }, map mkRelease (filter free (reverse keys)))
+      in releaseClaims keys state { active = owners }
     _ -> (state,[])
   where
-    down k = S.member k (held state) || M.member k (claims state)
-    observe remember e =
+    current = do
+      mode@(WordMode ms start) <- wordMode state
+      guard (ms == 0 || now - start < ms)
+      pure mode
+    ordinary remember e
+      | isRelease e && S.member (e^.keycode) (shifted state) =
+          let (released,out) = observe remember e state
+              (next,after) = setShifted (S.delete (e^.keycode) (shifted state)) released
+          in (next,out <> after)
+      | otherwise = observe remember e state
+
+observe :: Bool -> KeyEvent -> Output -> (Output,[KeyEvent])
+observe remember e state =
       let k = e^.keycode
           mods | not (modifier k) = modifiers state
                | isPress e && not remember && S.member k (held state) = modifiers state
@@ -82,7 +152,8 @@ resolve intent state = case intent of
                | isPress e = S.insert k (held state)
                | otherwise = S.delete k (held state)
           saved | remember && isPress e && not (modifier k) =
-                    let snapshot = reverse (L.nub (modifiers state))
+                    let extras = [KeyLeftShift | S.member k (shifted state)]
+                        snapshot = reverse (L.nub (extras <> modifiers state))
                     in snapshot `seq` Just (k,snapshot)
                 | otherwise = history state
       in (state { held = keys, modifiers = mods, history = saved },

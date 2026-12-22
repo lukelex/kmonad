@@ -10,6 +10,7 @@ module KMonad.App.Types
 where
 
 import KMonad.Prelude
+import GHC.Clock (getMonotonicTimeNSec)
 
 import UnliftIO.Process (CreateProcess(close_fds), createProcess_, shell)
 
@@ -124,10 +125,13 @@ sendOutput intent = view outputState >>= \case
   Nothing -> case intent of
     O.Raw e -> send e
     O.Stroke e -> send e
-    _ -> throwString "Repeat requires output tracking"
+    _ -> throwString "This button requires output tracking"
   Just ref -> do
     current <- readIORef ref
-    let (next,events) = O.resolve intent current
+    now <- if O.needsTime intent current
+      then (`div` 1000000) <$> liftIO getMonotonicTimeNSec
+      else pure 0
+    let (next,events) = O.resolve now intent current
     writeIORef ref $! next
     mapM_ send events
   where

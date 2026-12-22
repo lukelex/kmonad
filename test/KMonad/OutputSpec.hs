@@ -9,10 +9,13 @@ import qualified RIO.Map as M
 import Test.Hspec
 
 events :: [Intent] -> [KeyEvent]
-events = go emptyOutput
+events = timedEvents . map (0,)
+
+timedEvents :: [(Word64,Intent)] -> [KeyEvent]
+timedEvents = go emptyOutput
   where
     go _ [] = []
-    go state (i:rest) = let (next,out) = resolve i state in out <> go next rest
+    go state ((t,i):rest) = let (next,out) = resolve t i state in out <> go next rest
 
 spec :: Spec
 spec = do
@@ -23,6 +26,31 @@ spec = do
       alt = [Begin b (Alternate M.empty),End b]
       ctrl = KeyLeftCtrl
       shortcut k = [mkPress ctrl] <> tap k <> [mkRelease ctrl]
+  describe "Caps Word" $ do
+    let caps = CapsWord 5000
+        shift = KeyLeftShift
+        upper k = [mkPress shift] <> tap k <> [mkRelease shift]
+        tapAt t k = map (t,) (normal k)
+    it "capitalizes letters and minus, passes digits and editing keys, and ends on space" $ do
+      let keep = [Key1,Key0,KeyKp4,KeyBackspace,KeyDelete]
+      events (caps : concatMap normal ([KeyQ,KeyMinus] <> keep <> [KeyM,KeySpace,KeyA]))
+        `shouldBe` upper KeyQ <> upper KeyMinus <> concatMap tap keep <> upper KeyM <> tap KeySpace <> tap KeyA
+    it "keeps Shift across rolled letters but lifts it before a rolled digit" $
+      events (caps : map Stroke [mkPress KeyA,mkPress KeyB,mkRelease KeyA,mkPress Key2,mkRelease KeyB,mkRelease Key2])
+        `shouldBe` [mkPress shift,mkPress KeyA,mkPress KeyB,mkRelease KeyA,mkRelease shift,
+                    mkPress Key2,mkRelease KeyB,mkRelease Key2]
+    it "never lifts user-held Shift on toggle or release" $
+      events ([caps,Stroke (mkPress shift)] <> normal KeyA <> [caps,Stroke (mkRelease shift)] <> normal KeyB)
+        `shouldBe` upper KeyA <> tap KeyB
+    it "leaves shortcuts unchanged and ends the word" $
+      events (caps : map Stroke (shortcut KeyC <> tap KeyD)) `shouldBe` shortcut KeyC <> tap KeyD
+    it "stores capitalization in repeat history after toggling off" $
+      events ([caps] <> normal KeyA <> [caps] <> again) `shouldBe` upper KeyA <> upper KeyA
+    it "refreshes the idle interval and expires exactly at the deadline" $
+      timedEvents ([(0,CapsWord 100)] <> tapAt 99 KeyA <> tapAt 198 KeyB <> tapAt 298 KeyC)
+        `shouldBe` upper KeyA <> upper KeyB <> tap KeyC
+    it "supports no idle timeout and reactivation after expiration" $
+      timedEvents ([(0,caps),(5000,CapsWord 0)] <> tapAt 90000 KeyX) `shouldBe` upper KeyX
   it "ignores empty history, raw keys and modifiers" $
     events (map Raw (tap KeyX) <> normal ctrl <> again <> alt) `shouldBe` tap KeyX <> tap ctrl
   it "replays modifiers and keeps the source across alternate repeats" $
