@@ -62,6 +62,7 @@ import KMonad.Prelude hiding (timeout)
 
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
 
@@ -126,6 +127,7 @@ data LayerOp
   | PopLayer     LayerTag -- ^ Remove the first occurence of a layer
   | SetBaseLayer LayerTag -- ^ Change the base-layer
   | ToggleLock (Maybe LayerTag) -- ^ Toggle a named overlay or the current top overlay
+  | ChangeShot Shot.Event
 
 
 --------------------------------------------------------------------------------

@@ -69,6 +69,8 @@ module KMonad.Model.Button
   , tapMacroRelease
   , steppedButton
   , stickyKey
+  , oneShot
+  , cancelShots
   )
 where
 
@@ -77,6 +79,7 @@ import KMonad.Prelude
 import KMonad.Model.Action
 import KMonad.Keyboard
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Leader as Leader
 import KMonad.Util
 
@@ -643,6 +646,14 @@ layerNext :: LayerTag -> Button
 layerNext t = onPress $ do
   layerOp (PushLayer t)
   await isPress (\_ -> whenDone (layerOp $ PopLayer t) $> NoCatch)
+
+oneShot :: Shot.Target -> Word64 -> Button
+oneShot target ms = mkButton
+  (layerOp (ChangeShot (Shot.Down target)))
+  (layerOp (ChangeShot (Shot.Up target ms)))
+
+cancelShots :: Button
+cancelShots = onPress (layerOp (ChangeShot Shot.Cancel))
 
 -- | Make a button into a sticky-key, i.e. a key that acts like it is
 -- pressed for the button after it if that button was pressed in the

@@ -57,6 +57,20 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### One-shot modifiers and layers
+
+Tap A then J for Shift+J, or tap S then J for Left. Tap A and S before
+J to send Shift+Left. Hold either binding to use it for several keys.
+
+```lisp
+(defsrc a s d j)
+(deflayer base (one-shot-mod lsft) (one-shot-layer nav) (one-shot-cancel) j)
+(deflayer nav  _ _ _ left)
+```
+
+Double tap to lock, tap again to unlock, or press D to clear both.
+See [One-shots](doc/quick-reference.md#one-shots) for timing and stacking.
+
 #### Layer Lock
 
 Hold A for navigation, tap S to lock it, then release A. J stays Left

@@ -28,6 +28,7 @@ import KMonad.Prelude
 import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
 import KMonad.Util
@@ -92,6 +93,7 @@ data JoinError
   | InvalidTri Text
   | InvalidAlternate
   | InvalidAutoShift
+  | InvalidOneShotMod
   | InvalidOverride Text
   | InvalidHands Text
 
@@ -102,6 +104,7 @@ instance Show JoinError where
     InvalidTri msg -> "Invalid deftri: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
+    InvalidOneShotMod -> "one-shot-mod requires a modifier key"
     InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
     InvalidHands msg -> "Invalid defhands: " <> T.unpack msg
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
@@ -246,8 +249,11 @@ joinConfig' = do
   for_ triples $ \(a,b,c) -> for_ [a,b,c] $ \name ->
     unless (S.member name (km^.L.maps)) $ throwError (MissingLayer name)
   rules' <- either (throwError . InvalidTri) pure (Rules.compile triples)
+  -- One-shots share the override resolver's modifier/release ownership
+  -- even when no replacement rules are configured.
+  let shots = any (usesButton isOneShot) es
   overrides <- case concat (extract _KDefOverride es) of
-    [] -> pure Nothing
+    [] | not shots -> pure Nothing
     rules -> do
       let names = S.fromList (map _layerName lys)
       for_ rules $ \(Override.Rule scope _ _ _ _) -> for_ scope $ \name ->
@@ -268,6 +274,7 @@ joinConfig' = do
     , _needsQuickTap = any (usesButton isQuickTap) es
     , _needsLeader = any (usesButton isLeader) es
     , _layerRules = rules'
+    , _needsOneShot = shots
     , _overridePlan = overrides
     }
 
@@ -284,6 +291,11 @@ isQuickTap _ = False
 isLeader :: DefButton -> Bool
 isLeader KLeader{} = True
 isLeader _ = False
+
+isOneShot :: DefButton -> Bool
+isOneShot KOneShotMod{} = True
+isOneShot KOneShotLayer{} = True
+isOneShot _ = False
 
 needsState :: DefButton -> Bool
 needsState KRepeat = True
@@ -476,6 +488,11 @@ joinButton ns als =
     KEmit c -> ret $ emitB c
     KRepeat -> ret $ repeatButton O.Same
     KCapsWord ms -> ret $ capsWord ms
+    KOneShotMod k ms
+      | O.modifier k -> ret (oneShot (Shot.Mod k) ms)
+      | otherwise -> throwError InvalidOneShotMod
+    KOneShotLayer name ms -> inLayer name (oneShot (Shot.Layer name) ms)
+    KOneShotCancel -> ret cancelShots
     KAlternateRepeat pairs -> do
       let mappings = concatMap (\(a,b) -> [(a,b),(b,a)]) pairs
           table = Map.fromList mappings

@@ -93,7 +93,7 @@ initAppEnv cfg = do
   src <- using $ cfg^.keySourceDev
 
   -- Initialize the pull-chain components
-  phl <- Km.mkKeymapWithRules (cfg^.layerRulesCfg) (cfg^.firstLayer) (cfg^.keymapCfg)
+  phl <- Km.mkKeymapWithRules (cfg^.layerRulesCfg) (cfg^.oneShotEnabled) (cfg^.firstLayer) (cfg^.keymapCfg)
   gate <- if cfg^.leaderEnabled then Just <$> Leader.newGate else pure Nothing
   (bindings,events,barrier) <- case cfg^.comboCfg of
     Nothing | isJust gate -> do

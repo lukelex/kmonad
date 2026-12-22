@@ -13,6 +13,7 @@
 - [Quick Tap](#quick-tap)
 - [Retro Tapping](#retro-tapping)
 - [Leader Key](#leader-key)
+- [One-shots](#one-shots)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -171,6 +172,38 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# One-shots
+
+Tap `one-shot-mod` to apply a modifier to the next ordinary keystroke,
+or `one-shot-layer` to select a layer for that keystroke. Use a specific
+modifier such as `lsft` or `rctl` and an existing layer name.
+
+```lisp
+(defsrc a s d f j k)
+(deflayer base
+  (one-shot-mod lsft :timeout 1500)
+  (one-shot-mod lctl)
+  (one-shot-layer nav :timeout 0)
+  (one-shot-cancel) j k)
+(deflayer nav _ _ _ _ left right)
+```
+
+- Tap A, S and D, then J to send Ctrl+Shift+Left. The next J is plain.
+  The most recently armed layer has priority; transparent positions
+  fall through. Leave the one-shot bindings reachable for unlocking.
+- Hold a binding to apply it to multiple strokes. Releasing it after use
+  leaves nothing pending. Modifier presses are sent with the target key,
+  so tapping a one-shot alone emits nothing.
+- Tap the same target twice without using it to lock it. Tap it again
+  to unlock. `one-shot-cancel` clears all one-shots, including locks
+  and holds. Ordinary layer locks and physical modifiers are independent.
+- Each unused tap expires 5000 ms after release by default. Set `:timeout`
+  to 1–60000 ms or 0 for no expiry. Locked targets do not expire.
+- A normal key press consumes all pending targets together. Blocked keys,
+  modifier-only actions, raw presses, commands and Repeat do not consume
+  them. A macro spends them on its first ordinary stroke. Overrides see
+  the combined modifiers and layer; Repeat remembers the resolved result.
 
 # Leader Key
 

@@ -1068,6 +1068,12 @@
   Sequences use physical positions, so K here selects End without also
   activating the retro-tap binding above.
 
+  Try the one-shot buttons on Q, W and E in multi-overlay. Tap Q
+  (`one-shot-mod`) then J for Shift+J. Tap W (`one-shot-layer`) then J
+  for 4 on the numbers layer. Hold W to type several numbers. Tap W twice
+  to lock numbers, then tap W again to unlock. E (`one-shot-cancel`)
+  clears all one-shots. An unused Q tap expires after 1500 ms.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1087,6 +1093,9 @@
   qh (quick-tap 150 200 h lctl)
   rk (retro-tap 200 k lctl)
   seqs (leader 500 (w q) (tap-macro o k) (j) home (j k) end)
+  osh (one-shot-mod lsft :timeout 1500)
+  onu (one-shot-layer numbers)
+  ocl (one-shot-cancel)
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1096,7 +1105,7 @@
 ;; Some of the buttons used here are defined in the next section
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
-  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    @osh @onu @ocl _    _    _    _    _    _    _    _    _    _
   @thn @act _    @dalt @af _    @qh  _    @rk  @seqs _   _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh

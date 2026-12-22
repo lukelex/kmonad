@@ -54,6 +54,7 @@ loadConfig cmd = do
     , _trackQuickTap = _needsQuickTap cgt
     , _leaderEnabled = _needsLeader cgt
     , _layerRulesCfg = _layerRules cgt
+    , _oneShotEnabled = _needsOneShot cgt
     }
 
 

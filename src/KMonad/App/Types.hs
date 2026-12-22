@@ -66,6 +66,7 @@ data AppCfg = AppCfg
   , _trackQuickTap :: Bool
   , _leaderEnabled :: Bool
   , _layerRulesCfg :: Rules.Rules
+  , _oneShotEnabled :: Bool
   }
 makeClassy ''AppCfg
 
@@ -173,7 +174,11 @@ routeStroke raw owner e = view overrideState >>= \case
     layer <- if Override.scoped current && isPress e
       then view keymap >>= Km.topLayer
       else pure mempty
-    let route = if raw then Override.applyRaw else Override.apply
+    -- Snapshot the effective layer before consuming its one-shot claim.
+    mods <- if not raw && isPress e && not (O.modifier (e^.keycode))
+      then view keymap >>= Km.commitShots
+      else pure []
+    let route = if raw then Override.applyRaw else Override.applyWith mods
         (next,events) = route layer source e current
     writeIORef ref $! next
     mapM_ (sendOutput . kind) events

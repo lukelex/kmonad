@@ -64,6 +64,9 @@ data DefButton
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
   | KCapsWord Word64
+  | KOneShotMod Keycode Word64
+  | KOneShotLayer LayerTag Word64
+  | KOneShotCancel
   | KPressOnly Keycode                     -- ^ Emit only the press of a keycode
   | KReleaseOnly Keycode                   -- ^ Emit only the release of a keycode
   | KLayerToggle Text                      -- ^ Toggle to a layer when held
@@ -147,6 +150,7 @@ data CfgToken = CfgToken
   , _needsQuickTap :: Bool
   , _needsLeader :: Bool
   , _layerRules :: Rules.Rules
+  , _needsOneShot :: Bool
   }
 makeClassy ''CfgToken
 

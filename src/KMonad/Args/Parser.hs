@@ -340,6 +340,9 @@ keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
   , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
+  , (,) "one-shot-mod"             $ KOneShotMod <$> keycodeP <*> shotTimeout
+  , (,) "one-shot-layer"           $ KOneShotLayer <$> word <*> shotTimeout
+  , (,) "one-shot-cancel"          $ pure KOneShotCancel
   , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
@@ -380,6 +383,10 @@ keywordButtons =
   ++ map (\(nm,_,btn) -> (nm, btn <$> buttonP <*> buttonP)) implArndButtons
  where
   timed :: Parser [(Int, DefButton)]
+  shotTimeout = fromMaybe 5000 <$> optarg'P "timeout" (do
+    ms <- terminated L.decimal :: Parser Integer
+    when (ms > 60000) $ fail "One-shot timeout must be 0 to 60000 ms"
+    pure (fromInteger ms))
   wordTimeout = do
     ms <- terminated L.decimal :: Parser Integer
     when (ms > toInteger (maxBound :: Word64)) $ fail "Caps Word timeout is too large"

@@ -20,6 +20,7 @@ module KMonad.Model.Keymap
   , layerOp
   , lookupKey
   , topLayer
+  , commitShots
   )
 where
 
@@ -31,6 +32,8 @@ import KMonad.Model.Button
 import KMonad.Keyboard
 import KMonad.Model.BEnv
 import qualified KMonad.Model.LayerRules as Rules
+import qualified KMonad.Model.OneShot as Shot
+import GHC.Clock (getMonotonicTimeNSec)
 
 import qualified KMonad.Util.LayerStack as Ls
 import qualified RIO.HashMap as M
@@ -56,26 +59,65 @@ data Keymap = Keymap
   , _derived :: Rules.Rules
   , _explicit :: IORef [LayerTag]
   , _locks :: IORef (M.HashMap LayerTag Lock)
+  , _shots :: Maybe (IORef Shot.Shots)
   }
 makeClassy ''Keymap
 
 topLayer :: MonadIO m => Keymap -> m LayerTag
 topLayer h = do
+  expireShots h
   m <- readIORef (h^.stack)
   maybe (readIORef (h^.baseL)) pure (listToMaybe (m^.Ls.stack))
 
 -- | Create a 'Keymap' from a 'Keymap' of uninitialized 'Button's and a
 -- tag indicating which layer should start as the base.
 mkKeymap :: MonadUnliftIO m => LayerTag -> LMap Button -> ContT r m Keymap
-mkKeymap = mkKeymapWithRules Rules.none
+mkKeymap = mkKeymapWithRules Rules.none False
 
-mkKeymapWithRules :: MonadUnliftIO m => Rules.Rules -> LayerTag -> LMap Button -> ContT r m Keymap
-mkKeymapWithRules rules n m = lift $ do
+mkKeymapWithRules :: MonadUnliftIO m => Rules.Rules -> Bool -> LayerTag -> LMap Button -> ContT r m Keymap
+mkKeymapWithRules rules enabled n m = lift $ do
   -- Build the immutable lookup table before the first key arrives.
   initial <- evaluate m
   Keymap <$> newIORef (initial & Ls.stack %~ Rules.derive rules n)
          <*> newIORef n <*> newIORef M.empty <*> pure rules <*> newIORef (initial^.Ls.stack)
          <*> newIORef M.empty
+         <*> (if enabled then Just <$> newIORef Shot.initial else pure Nothing)
+
+-- One-shot overlays are separate from ordinary pushes and locks. Rebuild
+-- only when the set or priority changes, including on lazy idle expiry.
+refreshStack :: MonadIO m => Keymap -> m ()
+refreshStack h = do
+  base <- readIORef (h^.baseL)
+  direct <- readIORef (h^.explicit)
+  extra <- maybe (pure []) (fmap Shot.layers . readIORef) (h^.shots)
+  let active = if null extra then direct else extra <> filter (`notElem` extra) direct
+  modifyIORef' (h^.stack) (Ls.stack .~ Rules.derive (h^.derived) base active)
+
+clock :: MonadIO m => m Word64
+clock = (`div` 1000000) <$> liftIO getMonotonicTimeNSec
+
+storeShots :: MonadIO m => Keymap -> IORef Shot.Shots -> Shot.Shots -> Shot.Shots -> m ()
+storeShots h ref old next = do
+  writeIORef ref $! next
+  when (Shot.layers old /= Shot.layers next) (refreshStack h)
+
+{-# INLINE expireShots #-}
+expireShots :: MonadIO m => Keymap -> m ()
+expireShots h = for_ (h^.shots) $ \ref -> do
+  old <- readIORef ref
+  when (Shot.timed old) $ do
+    now <- clock
+    storeShots h ref old (Shot.expire now old)
+
+commitShots :: MonadIO m => Keymap -> m [Keycode]
+commitShots h = case h^.shots of
+  Nothing -> pure []
+  Just ref -> do
+    old <- readIORef ref
+    now <- if Shot.timed old then clock else pure 0
+    let (next,mods) = Shot.commit now old
+    storeShots h ref old next
+    pure mods
 
 
 --------------------------------------------------------------------------------
@@ -100,13 +142,17 @@ layerOp :: (HasLogFunc e)
   -> LayerOp      -- ^ The 'LayerOp' to perform
   -> RIO e ()     -- ^ The resulting action
 layerOp h operation = do
+  expireShots h
   layers <- readIORef (h^.stack)
   direct <- readIORef (h^.explicit)
   pinned <- readIORef (h^.locks)
   let refresh updated = do
-        base <- readIORef (h^.baseL)
         writeIORef (h^.explicit) (updated^.Ls.stack)
-        writeIORef (h^.stack) $! updated & Ls.stack %~ Rules.derive (h^.derived) base
+        case h^.shots of
+          Nothing -> do
+            base <- readIORef (h^.baseL)
+            writeIORef (h^.stack) $! updated & Ls.stack %~ Rules.derive (h^.derived) base
+          Just _ -> refreshStack h
       original = layers & Ls.stack .~ direct
       push n = either throwIO refresh (Ls.pushLayer n original)
       pop n = case Ls.popLayer n original of
@@ -118,6 +164,10 @@ layerOp h operation = do
           debugReport h $ "Popped layer from stack: " <> display n
       save updated = writeIORef (h^.locks) $! updated
   case operation of
+    ChangeShot event -> for_ (h^.shots) $ \ref -> do
+      now <- clock
+      old <- readIORef ref
+      storeShots h ref old (Shot.update now event old)
     PushLayer n -> do
       push n
       when (M.member n pinned) $ save (M.insert n AlsoPushed pinned)
@@ -157,6 +207,7 @@ lookupKey :: MonadIO m
   -> m (Maybe BEnv) -- ^ The resulting action
 {-# INLINE lookupKey #-}
 lookupKey h c = liftIO $ do
+  expireShots h
   m <- readIORef $ h^.stack
   f <- readIORef $ h^.baseL
 
