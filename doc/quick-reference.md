@@ -6,6 +6,7 @@
     - [Input and Output](#input-and-output)
     - [Other Configuration Options](#other-configuration-options)
     - [Full Example](#full-example)
+- [Combos](#combos)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
     - [General Purpose Buttons](#general-purpose-buttons)
@@ -120,6 +121,43 @@ Below is an example of a full `defcfg` block for a GNU/Linux system.
   allow-cmd true
 )
 ```
+
+# Combos
+
+Use `defcombo` to give two or more physical keys a shared action. For example,
+add these blocks to a configuration with `j k l f d` in `defsrc` and a `nav`
+layer:
+
+```lisp
+(defcombo 40
+  (j k)   esc
+  (j k l) (tap-macro h i)
+  (f d)   (layer-toggle nav))
+
+(defcombo 40 :layer nav
+  (j l) home)
+```
+
+Press J and K in either order within 40 ms of the first press. Because J+K+L
+is also defined, KMonad waits for L until the window ends, a key is released,
+or another press rules out a longer match. The longest completed prefix wins.
+The action stays down until the first member is released. Other member
+releases are consumed. Holding F+D therefore activates `nav` until either
+key goes up.
+
+If no combo completes, buffered presses enter normal processing in order.
+This can delay the start of a member's tap-hold timer by up to the combo
+term. Timers already running on other buttons continue while matching.
+Use a short term for frequently typed keys. Unrelated keys pass immediately
+when there is no pending match.
+
+- Use literal key names from `defsrc` for members. Each must occur only once
+  in a chord. Outputs can be buttons or aliases, including timed actions.
+- All blocks share one term (1–60000 ms). The deadline itself is outside
+  the window. Omit `:layer` for a global rule. Scoped rules apply when the
+  named layer is on top at the first press, including the active base layer.
+- Two rules with identical members cannot apply in the same layer. Different
+  layers may use the same chord. Only physical input starts a combo.
 
 # Buttons
 
