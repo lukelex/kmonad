@@ -60,6 +60,7 @@ module KMonad.Model.Button
   , tapHoldNextPress
   , chordalHold
   , flowTap
+  , autoShift
   , tapMacro
   , tapMacroRelease
   , steppedButton
@@ -386,6 +387,17 @@ tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   where
     onTimeout :: MonadK m =>  m ()
     onTimeout = press $ fromMaybe h mtb
+
+-- | Every interrupting press settles a roll as a tap. On timeout keep
+-- the target down for OS repeat, dropping Shift before the next press.
+autoShift :: Milliseconds -> Keycode -> Button
+autoShift ms k = onPress' plain $ do
+  modified <- hasModifier
+  if modified then press plain else runAction (delayed^.pressAction)
+  where
+    plain = emitB k
+    shifted = aroundOnly (emitB KeyLeftShift) plain
+    delayed = chordalHold (\_ _ -> True) ms plain shifted Nothing
 
 -- | Use the wrapped button's tap action immediately during a typing run.
 flowTap :: Word64 -> Button -> Button

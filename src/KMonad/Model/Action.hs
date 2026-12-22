@@ -171,6 +171,8 @@ class MonadKIO m => MonadK m where
   boundStroke = stroke
   inTypingFlow :: Word64 -> m Bool
   inTypingFlow _ = pure False
+  hasModifier :: m Bool
+  hasModifier = pure False
   repeatStroke :: Switch -> O.Repeat -> m ()
   toggleCapsWord :: Word64 -> m ()
 

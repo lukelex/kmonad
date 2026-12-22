@@ -124,6 +124,7 @@ instance MonadK (RIO KEnv) where
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
   boundStroke e = routeStroke False (bindingEvent Press) e
+  hasModifier = view outputState >>= maybe (pure False) (fmap O.modifierDown . readIORef)
   inTypingFlow window = do
     at <- view pressTime
     ref <- view outputState

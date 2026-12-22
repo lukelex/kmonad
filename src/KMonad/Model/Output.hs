@@ -2,7 +2,7 @@
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
-  , recordTyping, recentTyping ) where
+  , recordTyping, recentTyping, modifierDown ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude
@@ -79,6 +79,9 @@ recordTyping at intent state = case intent of
 shortcutsUp :: Output -> Bool
 shortcutsUp state = all isShift (modifiers state) &&
   all (\k -> not (modifier k) || isShift k) (M.keys (claims state))
+
+modifierDown :: Output -> Bool
+modifierDown state = not (null (modifiers state)) || any modifier (M.keys (claims state))
 
 recentTyping :: Word64 -> Word64 -> Output -> Bool
 recentTyping now window state = case lastTyping state of
