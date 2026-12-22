@@ -33,6 +33,24 @@ pipeline checkPipeline = do
 
 spec :: Spec
 spec = do
+  forM_ [(119,False),(120,True),(121,True)] $ \(t,expired) ->
+    it ("orders buffered input at " <> show t <> " ms against a 120 ms deadline") $
+      pipeline $ \_ d h _ -> do
+        barrier <- newTVarIO Nothing
+        timed <- H.withCaptureTime d barrier h
+        result <- newEmptyTMVarIO
+        let record b = atomically $ putTMVar result b
+        D.rerun d [capturedAt 100 (mkPress KeyA),capturedAt t (mkRelease KeyA)]
+        _ <- pullESrc (H.pull timed)
+        H.registerTap timed (Hook (Just (Timeout 20 (record True)))
+          (\_ -> record False $> NoCatch))
+        released <- pullESrc (H.pull timed)
+        actual <- atomically $ takeTMVar result
+        liftIO $ do
+          actual `shouldBe` expired
+          captureTime released `shouldBe` Just t
+          released `shouldBe` mkRelease KeyA
+
   it "restores the replay head when a transaction rolls back" $
     pipeline $ \input d _ s -> do
       atomically $ putTMVar input (mkPress KeyC)

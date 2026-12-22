@@ -342,9 +342,17 @@ tapOn Release b = onRelease $ tap b
 -- within an interval. If the interval is exceeded, press the other button (and
 -- release it when a release is detected).
 tapHold :: Milliseconds -> Button -> Button -> Button
-tapHold ms t h = onPress' t $ withinHeld ms (matchMy Release)
-  (press h)                     -- If we catch timeout before release
-  (const $ tap t $> Catch) -- If we catch release before timeout
+tapHold ms t h = onPress' t $ do
+  hold True
+  own <- matchMy Release
+  let wait remaining = tapTimer remaining (press h *> hold False) $ \tr ->
+        if own (tr^.event)
+          then tap t *> hold False $> Catch
+          else wait (remaining - tr^.elapsed) $> NoCatch
+  wait ms
+
+tapTimer :: MonadK m => Milliseconds -> m () -> (Trigger -> m Catch) -> m ()
+tapTimer ms action' = registerTap . Hook (Just (Timeout ms action'))
 
 -- | Create a 'Button' that performs a tap of 1 button if the next event is its
 -- own release, or else switches to holding some other button if the next event
@@ -358,7 +366,7 @@ tapNext t h = onPress' t $ hookF InputHook $ \e -> do
 
 -- | Like 'tapNext', except that after some interval it switches anyways
 tapHoldNext :: Milliseconds -> Button -> Button -> Maybe Button -> Button
-tapHoldNext ms t h mtb = onPress $ within ms (pure $ const True) onTimeout $ \tr -> do
+tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   p <- matchMy Release
   if p $ tr^.event
     then tap t   $> Catch
@@ -415,7 +423,7 @@ tapHoldNextRelease ms t h mtb = onPress' t $ do
   where
 
     go :: MonadK m => Milliseconds -> [KeyEvent] ->  m ()
-    go ms' ks = tHookF InputHook ms' onTimeout $ \r ->
+    go ms' ks = tapTimer ms' onTimeout $ \r ->
       handleRelease t h (go (ms' - r^.elapsed)) ks (r^.event)
 
     onTimeout :: MonadK m =>  m ()
@@ -456,7 +464,7 @@ tapHoldNextPress ms t h mtb = onPress' t $ do
   go ms
   where
     go :: MonadK m => Milliseconds -> m ()
-    go ms' = tHookF InputHook ms' onTimeout $ \r -> do
+    go ms' = tapTimer ms' onTimeout $ \r -> do
       p <- matchMy Release
       let e = r^.event
       if

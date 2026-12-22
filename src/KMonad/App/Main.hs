@@ -89,15 +89,19 @@ initAppEnv cfg = do
 
   -- Initialize the pull-chain components
   phl <- Km.mkKeymap (cfg^.firstLayer) (cfg^.keymapCfg)
-  (bindings,events) <- case cfg^.comboCfg of
-    Nothing -> (V.empty,) <$> pullToESrc "receiver_proc" (awaitKey src)
+  (bindings,events,barrier) <- case cfg^.comboCfg of
+    Nothing -> do
+      es <- pullToESrc "receiver_proc" (awaitKey src)
+      pure (V.empty,es,Nothing)
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
         env <- initBEnv b k
         pure (env & virtualId .~ Just i))
-      (bs,) <$> comboSource src phl plans bs
+      (es,waiting) <- comboSource src phl plans bs
+      pure (bs,es,Just waiting)
   dsp <- Dp.mkDispatch events
-  ihk <- Hs.mkHooks    $ Dp.pull  dsp
+  hooks <- Hs.mkHooks $ Dp.pull dsp
+  ihk <- maybe (pure hooks) (\waiting -> Hs.withCaptureTime dsp waiting hooks) barrier
   slc <- Sl.mkSluice   $ Hs.pull  ihk
 
   -- Initialize the button environments in the keymap

@@ -19,6 +19,8 @@ In the sequencing of components, this happens second, right after the
 module KMonad.Model.Hooks
   ( Hooks
   , mkHooks
+  , withCaptureTime
+  , registerTap
   , pull
   , register
   )
@@ -33,7 +35,10 @@ import Control.Concurrent (rtsSupportsBoundThreads)
 import qualified GHC.Event as Event
 #endif
 
-import KMonad.Model.Action hiding (register)
+import KMonad.Model.Action hiding (register, registerTap)
+import qualified KMonad.Model.Dispatch as D
+import GHC.Clock (getMonotonicTimeNSec)
+import qualified RIO.Map as Map
 import KMonad.Model.EventSrc
 import KMonad.Keyboard
 import KMonad.Util
@@ -58,6 +63,7 @@ import qualified RIO.HashMap as M
 
 data Entry = Entry
   { _time  :: SystemTime
+  , _captured :: Maybe Word64
   , _eHook :: Hook IO
   }
 makeLenses ''Entry
@@ -72,15 +78,30 @@ data Hooks = Hooks
   { eventSrc    :: EventSrc IO   -- ^ Where we get our events from
   , _injectTmr  :: TMVar Unique  -- ^ Used to signal timeouts
   , _hooks      :: TVar Store    -- ^ Store of hooks
+  , timeline    :: Maybe Timeline
+  }
+
+-- The input loop owns this clock. Only tap decisions use it; macro pauses
+-- and other asynchronous hooks retain their normal wall-time semantics.
+data Timeline = Timeline
+  { cursor :: IORef (Maybe Word64)
+  , timers :: TVar (Map (Word64, Unique) (TVar Bool))
+  , undecided :: TVar (Maybe Word64)
+  , replay :: D.Dispatch
   }
 makeLenses ''Hooks
+
+withCaptureTime :: MonadIO m => D.Dispatch -> TVar (Maybe Word64) -> Hooks -> m Hooks
+withCaptureTime d barrier hs = do
+  clock <- Timeline <$> newIORef Nothing <*> newTVarIO Map.empty <*> pure barrier <*> pure d
+  pure hs { timeline = Just clock }
 
 -- | Create a new 'Hooks' environment which reads events from the provided action
 mkHooks' :: MonadUnliftIO m => EventSrc m -> m Hooks
 mkHooks' s = withRunInIO $ \u -> do
   itr <- newEmptyTMVarIO
   hks <- newTVarIO M.empty
-  pure $ Hooks (unliftESrc u s) itr hks
+  pure $ Hooks (unliftESrc u s) itr hks Nothing
 
 -- | Create a new 'Hooks' environment, but as a 'ContT' monad to avoid nesting
 mkHooks :: MonadUnliftIO m => EventSrc m -> ContT r m Hooks
@@ -111,7 +132,7 @@ register :: (HasLogFunc e)
 register hs h = do
   -- Insert an entry into the store
   tag <- liftIO newUnique
-  e   <- Entry <$> liftIO getSystemTime <*> ioHook h
+  e   <- Entry <$> liftIO getSystemTime <*> pure Nothing <*> ioHook h
   atomically $ modifyTVar' (hs^.hooks) (M.insert tag e)
   -- Send only the tag to the timer; the action stays in the hook store.
   case h^.hTimeout of
@@ -120,6 +141,22 @@ register hs h = do
       logDebug $ "Registering " <> display (t'^.delay)
               <> "ms hook: " <> display (hashUnique tag)
       liftIO $ scheduleTimeout (hs^.injectTmr) tag (1000 * fromIntegral (t'^.delay))
+
+registerTap :: HasLogFunc e => Hooks -> Hook (RIO e) -> RIO e ()
+registerTap hs h = case (timeline hs, h^.hTimeout) of
+  (Just clock, Just t) -> readIORef (cursor clock) >>= \case
+    Nothing -> register hs h
+    Just start -> do
+      tag <- liftIO newUnique
+      entry <- Entry <$> liftIO getSystemTime <*> pure (Just start) <*> ioHook h
+      now <- (`div` 1000000) <$> liftIO getMonotonicTimeNSec
+      let end = start + fromIntegral (max 0 (t^.delay))
+          remaining = end - min end now
+      flag <- registerDelay (fromIntegral remaining * 1000)
+      atomically $ do
+        modifyTVar' (hs^.hooks) (M.insert tag entry)
+        modifyTVar' (timers clock) (Map.insert (end,tag) flag)
+  _ -> register hs h
 
 scheduleTimeout :: TMVar Unique -> Unique -> Int -> IO ()
 scheduleTimeout queue tag micros
@@ -174,7 +211,10 @@ runEntry :: HasLogFunc e => SystemTime -> KeyEvent -> Unique -> Entry -> RIO e C
 {-# INLINE runEntry #-}
 runEntry t e k v = do
   logDebug $ "Hook " <> display (hashUnique k) <> ":"
-  liftIO $ (v^.keyH) $ Trigger ((v^.time) `tDiff` t) e
+  let duration = case (v^.captured, captureTime e) of
+        (Just start,Just end) -> fromIntegral (end - min end start)
+        _ -> (v^.time) `tDiff` t
+  liftIO $ (v^.keyH) $ Trigger duration e
 
 -- | Run all hooks on the current event and reset the store
 runHooks :: (HasLogFunc e)
@@ -183,6 +223,12 @@ runHooks :: (HasLogFunc e)
   -> RIO e (Maybe KeyEvent)
 {-# INLINE runHooks #-}
 runHooks hs e = do
+  for_ (timeline hs) $ \clock -> do
+    writeIORef (cursor clock) (captureTime e)
+    -- The entire hook snapshot is consumed by this event. Renewed hooks
+    -- install their own deadlines using the remaining logical duration.
+    active <- readTVarIO (timers clock)
+    unless (Map.null active) $ atomically $ writeTVar (timers clock) Map.empty
   logDebug $ "Running hooks for event: " <> display e
   -- An empty snapshot needs no transaction. Otherwise claim the current
   -- store atomically, including any hooks registered since the snapshot.
@@ -221,11 +267,46 @@ pull h@Hooks{eventSrc = EventSrc{tryESrc, postESrc}} = EventSrc
   { -- Handle any timer event first, and then try to read from the source
     tryESrc = tryTakeTMVar (h^.injectTmr) >>= \case
       Just tag -> pure (Left tag)
-      Nothing -> Right <$> tryESrc
+      Nothing -> case timeline h of
+        Nothing -> Right <$> tryESrc
+        Just clock -> (Right <$> tryESrc) `orElse` (Left <$> idleTimeout clock)
 
   -- Keep taking and cancelling timers until we encounter a key event, then run
   -- the hooks on that event.
   , postESrc = \case
-    Left  t -> runTimeout h t $> Nothing -- We caught a hook timeout
-    Right e -> liftIO (postESrc e) >>= maybe (pure Nothing) (runHooks h) -- We caught a real event
+    Left t -> do
+      for_ (timeline h) $ \clock -> writeIORef (cursor clock) Nothing
+      runTimeout h t $> Nothing
+    Right e -> liftIO (postESrc e) >>= maybe (pure Nothing) process
   }
+  where
+    -- A release may already be queued when a buffered press finally reaches
+    -- the keymap. Compare capture times before consulting the wall timer.
+    process e = case (timeline h,captureTime e) of
+      (Just clock,Just time') -> do
+        active <- readTVarIO (timers clock)
+        due <- if Map.null active then pure Nothing else
+          atomically $ takeDeadline clock (\end _ -> pure (end <= time'))
+        case due of
+          Nothing -> runHooks h e
+          Just tag -> do
+            writeIORef (cursor clock) Nothing
+            D.beforeEvent (replay clock) e (runTimeout h tag)
+            pure Nothing
+      _ -> runHooks h e
+
+idleTimeout :: Timeline -> STM Unique
+idleTimeout clock = do
+  tag <- takeDeadline clock $ \end flag -> do
+    first <- readTVar (undecided clock)
+    if maybe False (< end) first then pure False else readTVar flag
+  maybe retrySTM pure tag
+
+takeDeadline :: Timeline -> (Word64 -> TVar Bool -> STM Bool) -> STM (Maybe Unique)
+takeDeadline clock test = do
+  entries <- readTVar (timers clock)
+  case Map.minViewWithKey entries of
+    Nothing -> pure Nothing
+    Just (((end,tag),flag),rest) -> do
+      due <- test end flag
+      if due then writeTVar (timers clock) rest $> Just tag else pure Nothing

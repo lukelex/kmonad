@@ -1,7 +1,7 @@
 -- | Recognition over fresh, balanced physical transitions. Times are
 -- monotonic milliseconds. Call 'advance' with Nothing at the next deadline.
 module KMonad.Model.Combo
-  ( Combos, Accepted(..), compile, advance, deadline, selectPlan ) where
+  ( Combos, Accepted(..), compile, advance, deadline, pendingSince, selectPlan ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude
@@ -43,6 +43,9 @@ compile ms rules
 
 deadline :: Combos a -> Maybe Word64
 deadline = fmap expires . pending
+
+pendingSince :: Combos a -> Maybe Word64
+pendingSince c = subtract (term c) <$> deadline c
 
 -- Keep active claims and any prefix already in progress across layer changes.
 selectPlan :: Combos a -> Combos a -> Combos a

@@ -141,6 +141,9 @@ class Monad m => MonadKIO m where
   hold       :: Bool -> m ()
   -- | Register a callback hook
   register   :: HookLocation -> Hook m -> m ()
+  -- Tap decisions use input capture time when recognition buffers events.
+  registerTap :: Hook m -> m ()
+  registerTap = register InputHook
   -- | Run a layer-stack manipulation
   layerOp    :: LayerOp -> m ()
   -- | Insert an event in the input queue

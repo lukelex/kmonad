@@ -15,7 +15,10 @@ import Test.QuickCheck (property)
 -- A marker proves earlier effects have drained. Left waits for a particular
 -- output, so an idle deadline must fire without further receiver activity.
 checkApp :: Text -> [Either KeyEvent KeyEvent] -> [KeyEvent] -> Expectation
-checkApp text steps expected = do
+checkApp = checkWithDelay 0
+
+checkWithDelay :: Int -> Text -> [Either KeyEvent KeyEvent] -> [KeyEvent] -> Expectation
+checkWithDelay delayBeforeRelease text steps expected = do
   input <- newIORef (steps <> map Right (tap KeyZ))
   output <- newIORef []
   observed <- newTVarIO []
@@ -25,7 +28,10 @@ checkApp text steps expected = do
     c <- joinConfigIO (cfg:blocks)
     let receive = readIORef input >>= \case
           [] -> atomically retrySTM
-          Right e:es -> writeIORef input es $> e
+          Right e:es -> do
+            when (delayBeforeRelease > 0 && e == mkRelease KeyJ) $
+              threadDelay delayBeforeRelease
+            writeIORef input es $> e
           Left e:es -> do
             atomically $ readTVar observed >>= \xs -> unless (e `elem` xs) retrySTM
             writeIORef input es
@@ -68,6 +74,31 @@ spec :: Spec
 spec = do
   describe "live combo input" $ do
     let base = "(defsrc j k a z) (deflayer base x y (layer-toggle nav) z) (deflayer nav _ _ _ _) "
+    forM_ ["tap-hold","tap-hold-next","tap-hold-next-press","tap-hold-next-release"] $ \name -> do
+      let config = "(defsrc j k z) (deflayer base (" <> name <> " 20 esc lctl) k z) (defcombo 500 (j k) tab)"
+      it (unpack name <> " counts time spent waiting for an unsuccessful combo") $
+        checkWithDelay 60000 config (map Right (tap KeyJ)) (tap KeyLeftCtrl)
+      it (unpack name <> " preserves a quick tap during combo recognition") $
+        checkApp config (map Right (tap KeyJ)) (tap KeyEsc)
+    it "counts from completion when a shorter combo waits for a longer one" $
+      checkWithDelay 60000
+        "(defsrc j k a z) (deflayer base j k a z) (defcombo 500 (j k) (tap-hold 20 esc lctl) (j k a) tab)"
+        (map Right [mkPress KeyJ,mkPress KeyK,mkRelease KeyJ,mkRelease KeyK])
+        (tap KeyLeftCtrl)
+    it "retains an earlier interrupt hidden by a pending combo" $
+      checkWithDelay 60000
+        "(defsrc j k a z) (deflayer base j k (tap-hold-next-press 20 esc lctl :timeout-button lalt) z) (defcombo 500 (j k) tab)"
+        (map Right ([mkPress KeyA] <> tap KeyJ <> [mkRelease KeyA]))
+        ([mkPress KeyLeftCtrl] <> tap KeyJ <> [mkRelease KeyLeftCtrl])
+    it "ends an overdue hold before the next key in a replay batch" $
+      checkWithDelay 60000
+        "(defsrc j k a x z) (deflayer base (tap-hold 20 esc lctl) k (tap-hold 500 tab lalt) x z) (defcombo 500 (j k) spc)"
+        (map Right ([mkPress KeyA] <> tap KeyJ <> tap KeyX <> [mkRelease KeyA]))
+        (tap KeyTab <> tap KeyLeftCtrl <> tap KeyX)
+    it "fires a pending hold without waiting for another input" $
+      checkApp "(defsrc j k z) (deflayer base (tap-hold 40 esc lctl) k z) (defcombo 10 (j k) tab)"
+        [Right (mkPress KeyJ),Left (mkPress KeyLeftCtrl),Right (mkRelease KeyJ)]
+        (tap KeyLeftCtrl)
     it "runs an arbitrary macro once and does not swallow subsequent taps" $
       checkApp (base <> "(defalias m (tap-macro q w)) (defcombo 500 (j k) @m)")
         (map Right (pair <> tap KeyJ <> tap KeyK))

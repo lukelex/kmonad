@@ -6,6 +6,8 @@ module KMonad.Keyboard.Types
   , mkKeyEvent
   , comboEvent
   , comboId
+  , capturedAt
+  , captureTime
   , releaseFor
   , HasKeyEvent(..)
   , KeyPred
@@ -15,6 +17,7 @@ module KMonad.Keyboard.Types
 where
 
 import KMonad.Prelude
+import Data.Hashable (Hashable(..))
 import KMonad.Keyboard.Keycode
 
 import qualified KMonad.Util.LayerStack as Ls
@@ -39,8 +42,24 @@ data KeyEvent = KeyEvent
   { _switch  :: Switch  -- ^ Whether the 'KeyEvent' was a 'Press' or 'Release'
   , _keycode :: Keycode -- ^ The 'Keycode' mapped to this 'KeyEvent'
   } | ComboEvent { _switch :: Switch, _keycode :: Keycode, _ruleId :: Int }
-  deriving (Eq, Show, Generic, Hashable)
+  | Captured { _switch :: Switch, _keycode :: Keycode, _origin :: Maybe Int, _stamp :: !Word64 }
+  deriving (Show, Generic)
 makeClassy ''KeyEvent
+
+-- Capture time travels through Dispatch and Sluice, but is not part of
+-- key identity (in particular, release hooks match across timestamps).
+capturedAt :: Word64 -> KeyEvent -> KeyEvent
+capturedAt t e = Captured (e^.switch) (e^.keycode) (comboId e) t
+
+captureTime :: KeyEvent -> Maybe Word64
+captureTime (Captured _ _ _ t) = Just t
+captureTime _ = Nothing
+
+instance Eq KeyEvent where
+  a == b = a^.switch == b^.switch && a^.keycode == b^.keycode && comboId a == comboId b
+
+instance Hashable KeyEvent where
+  hashWithSalt salt e = hashWithSalt salt (e^.switch,e^.keycode,comboId e)
 
 -- | Create a new 'KeyEvent' from a 'Switch' and a 'Keycode'
 mkKeyEvent :: Switch -> Keycode -> KeyEvent
@@ -53,6 +72,7 @@ comboEvent = ComboEvent
 
 comboId :: KeyEvent -> Maybe Int
 comboId (ComboEvent _ _ i) = Just i
+comboId (Captured _ _ i _) = i
 comboId _ = Nothing
 
 releaseFor :: KeyEvent -> KeyEvent
@@ -60,6 +80,7 @@ releaseFor = set switch Release
 
 -- | A 'Display' instance for 'KeyEvent's that prints them out nicely.
 instance Display KeyEvent where
+  textDisplay (Captured s c i _) = textDisplay (maybe (KeyEvent s c) (ComboEvent s c) i)
   textDisplay (ComboEvent s _ i) = tshow s <> " combo " <> tshow i
   textDisplay (KeyEvent s c) = fromMaybe (eventLabel s c) (labels V.!? fromEnum c)
     where

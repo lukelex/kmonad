@@ -133,6 +133,8 @@ instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
       OutputHook -> view outHooks
     Hs.register hs h
 
+  registerTap h = view inHooks >>= flip Hs.registerTap h
+
   -- Layer-ops are sent to the 'Keymap'
   layerOp o = view keymap >>= \hl -> Km.layerOp hl o
 

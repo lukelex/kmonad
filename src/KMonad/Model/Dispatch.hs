@@ -38,6 +38,7 @@ module KMonad.Model.Dispatch
     -- $op
   , pull
   , rerun
+  , beforeEvent
   )
 where
 
@@ -111,3 +112,17 @@ rerun _ [] = pure ()
 rerun d es = atomically $ readTVar (d^.rerunBuf) >>= \case
   [] -> writeTVar (d^.rerunBuf) es
   _ -> modifyTVar' (d^.pending) (Seq.|> es)
+
+-- The sole consumer has pulled e, but an earlier deadline must run first.
+-- Keep any input unblocked by that action ahead of e, and the untouched
+-- replay tail behind it. Never interleave a release with later presses.
+beforeEvent :: MonadUnliftIO m => Dispatch -> KeyEvent -> m () -> m ()
+beforeEvent d e action = bracket takeRest restore $ const action
+  where
+    takeRest = atomically $ do
+      front <- swapTVar (d^.rerunBuf) []
+      rest <- swapTVar (d^.pending) Seq.empty
+      pure (e:front,rest)
+    restore (front,rest) = atomically $ readTVar (d^.rerunBuf) >>= \case
+      [] -> writeTVar (d^.rerunBuf) front *> writeTVar (d^.pending) rest
+      _ -> modifyTVar' (d^.pending) (\batches -> (batches Seq.|> front) <> rest)

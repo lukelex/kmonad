@@ -16,7 +16,7 @@ import qualified RIO.Vector.Boxed as V
 
 comboSource :: HasLogFunc e
   => KeySource -> Keymap -> Map (Maybe LayerTag) (Combos Int) -> V.Vector BEnv
-  -> ContT r (RIO e) (EventSrc (RIO e))
+  -> ContT r (RIO e) (EventSrc (RIO e), TVar (Maybe Word64))
 comboSource src km plans bindings = do
   base <- maybe (throwString "Missing global combo plan") pure (M.lookup Nothing plans)
   channel <- newEmptyTMVarIO
@@ -26,6 +26,7 @@ comboSource src km plans bindings = do
     atomically $ putTMVar channel (t,e)
   state <- newIORef (base,S.empty)
   ready <- newTVarIO []
+  undecided <- newTVarIO Nothing
   alarm <- newTVarIO Nothing
   let takeNext = readTVar ready >>= \case
         e:es -> writeTVar ready es $> Left e
@@ -47,6 +48,7 @@ comboSource src km plans bindings = do
             layer <- topLayer km
             pure (M.findWithDefault base (Just layer) plans)
           let (next,batch) = advance t input (selectPlan plan c)
+          when (deadline c /= deadline next) $ atomically $ writeTVar undecided (pendingSince next)
           writeIORef state $! (next,maybe held track input)
           -- Reuse an earlier wakeup across rapid chords. When it fires,
           -- advance rechecks the current deadline before settling anything.
@@ -59,14 +61,14 @@ comboSource src km plans bindings = do
               timer <- registerDelay (if end <= now then 0 else fromIntegral (end-now)*1000)
               atomically $ writeTVar alarm (Just timer)
           events <- for batch $ \case
-            Physical _ e -> pure e
-            Chord _ s i -> case bindings V.!? i of
+            Physical time e -> pure (capturedAt time e)
+            Chord time s i -> case bindings V.!? i of
               Nothing -> throwString "Missing combo binding"
-              Just b -> pure (comboEvent s (b^.binding) i)
+              Just b -> pure (capturedAt time (comboEvent s (b^.binding) i))
           case events of
             [] -> pure Nothing
             e:es -> do
               unless (null es) $ atomically $ writeTVar ready es
               pure (Just e)
-  pure (EventSrc takeNext handleNext)
+  pure (EventSrc takeNext handleNext, undecided)
   where clock = (`div` 1000000) <$> getMonotonicTimeNSec

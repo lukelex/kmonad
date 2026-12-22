@@ -146,8 +146,12 @@ releases are consumed. Holding F+D therefore activates `nav` until either
 key goes up.
 
 If no combo completes, buffered presses enter normal processing in order.
-This can delay the start of a member's tap-hold timer by up to the combo
-term. Timers already running on other buttons continue while matching.
+Tap-hold decisions count from the original press, including time spent
+waiting for a combo. For example, with a 40 ms combo window and a 25 ms
+tap-hold term, releasing a lone member after 30 ms selects hold. KMonad
+waits until it can rule out the combo before sending the hold action.
+For a combo mapped to a tap-hold, timing starts when the last member goes
+down, even if a longer combo is still possible.
 Use a short term for frequently typed keys. Unrelated keys pass immediately
 when there is no pending match.
 
