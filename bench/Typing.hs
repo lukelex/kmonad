@@ -135,7 +135,26 @@ overrideOutput =
   tap KeyLeftShift <> [mkPress KeyDelete,mkPress KeyLeftShift] <> tap KeyQ <>
   [mkRelease KeyLeftShift,mkRelease KeyDelete] <> tap KeyLeftShift
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides deriving Eq
+chordalConfig :: Text
+chordalConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b d j k)"
+  , "(defhands (left a b d) (right j k))"
+  , "(deflayer base (chordal-hold 200 x lctl) y d (chordal-hold 200 j rsft) k)"
+  ]
+
+-- Roll A into B and J into K, then use each as an opposite-hand modifier.
+chordalInput, chordalOutput :: [KeyEvent]
+chordalInput = roll KeyA KeyB <> roll KeyJ KeyK <> chord KeyA KeyK <> chord KeyJ KeyD
+  where roll a b = [mkPress a,mkPress b,mkRelease a,mkRelease b]
+chordalOutput = concatMap tap [KeyX,KeyY,KeyJ,KeyK] <>
+  chord KeyLeftCtrl KeyK <> chord KeyRightShift KeyD
+
+chord :: Keycode -> Keycode -> [KeyEvent]
+chord a b = [mkPress a] <> tap b <> [mkRelease a]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal deriving Eq
 
 main :: IO ()
 main = do
@@ -162,16 +181,18 @@ run args = do
         "repeat" -> pure (k, x, m, Repeats)
         "caps-word" -> pure (k, x, m, Caps)
         "override" -> pure (k, x, m, Overrides)
+        "chordal" -> pure (k, x, m, Chordal)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Chordal = chordalConfig
              | mode == Overrides = overrideConfig
              | mode == Caps = capsConfig
              | mode == Repeats = repeatConfig
@@ -195,11 +216,13 @@ run args = do
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Chordal = chordalInput
                    | mode == Overrides = overrideInput
                    | mode == Caps = capsInput
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Chordal = chordalOutput
                     | mode == Overrides = overrideOutput
                     | mode == Caps = capsOutput
                     | mode == Repeats = repeatOutput

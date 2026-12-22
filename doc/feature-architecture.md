@@ -279,6 +279,17 @@ The sink verifies suppression, restoration and both release orders across
 16 transitions per round. Latency runs from the B press mapped to X through
 the replacement Y press.
 
+### Chordal Hold regression benchmark
+
+```
+cabal bench typing --benchmark-options='chordal 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round rolls two keys on the left hand and two on the right, then
+uses each dual-role key as a modifier for the other hand. The probe times
+the B press through the Y output, including the preceding A key's tap
+decision. The sink checks all 16 transitions, including release order.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
