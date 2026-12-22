@@ -179,7 +179,19 @@ autoInput, autoOutput :: [KeyEvent]
 autoInput = tap KeyB <> chord KeyA KeyK <> chord KeyJ KeyA
 autoOutput = concatMap tap [KeyY,KeyX,KeyK] <> chord KeyLeftCtrl KeyX
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto deriving Eq
+quickConfig :: Text
+quickConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b)"
+  , "(deflayer base (quick-tap 150 200 bspc lctl) y)"
+  ]
+
+quickInput, quickOutput :: [KeyEvent]
+quickInput = tap KeyA <> chord KeyA KeyB <> chord KeyA KeyJ
+quickOutput = tap KeyBackspace <> chord KeyBackspace KeyY <> chord KeyLeftCtrl KeyJ
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick deriving Eq
 
 main :: IO ()
 main = do
@@ -208,17 +220,19 @@ run args = do
         "override" -> pure (k, x, m, Overrides)
         "chordal" -> pure (k, x, m, Chordal)
         "flow" -> pure (k, x, m, Flow)
+        "quick-tap" -> pure (k, x, m, Quick)
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Quick = quickConfig
              | mode == Auto = autoConfig
              | mode == Flow = flowConfig
              | mode == Chordal = chordalConfig
@@ -252,6 +266,7 @@ run args = do
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Quick = quickInput
                    | mode == Auto = autoInput
                    | mode == Flow = flowInput
                    | mode == Chordal = chordalInput
@@ -260,6 +275,7 @@ run args = do
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Quick = quickOutput
                     | mode == Auto = autoOutput
                     | mode == Flow = flowOutput
                     | mode == Chordal = chordalOutput
