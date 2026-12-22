@@ -1050,6 +1050,10 @@
   D taps immediately, even if you hold it. Wait a moment, then hold D and
   press J. Now the wrapped tap-hold-next-press button gives you Alt+J.
 
+  Try `auto-shift` on F in multi-overlay. Tap F to type f, then hold it
+  for 175 ms to type F. Roll F into G before that timeout to type fg.
+  Holding Ctrl first sends Ctrl+F immediately.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1065,6 +1069,7 @@
   thp (tap-hold-next-press 2000 x lsft)
   act (chordal-hold 200 a lctl)
   dalt (flow-tap 150 (tap-hold-next-press 200 d lalt))
+  af (auto-shift 175 f)
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1075,7 +1080,7 @@
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  @thn @act _    @dalt _   _    _    _    _    _    _    _    _
+  @thn @act _    @dalt @af _    _    _    _    _    _    _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )

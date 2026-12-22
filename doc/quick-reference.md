@@ -9,6 +9,7 @@
 - [Combos](#combos)
 - [Chordal Hold](#chordal-hold)
 - [Flow Tap](#flow-tap)
+- [Auto Shift](#auto-shift)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -165,6 +166,29 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Auto Shift
+
+`auto-shift` takes a positive timeout in milliseconds and a single
+non-modifier key. For example:
+
+```lisp
+(defsrc a 1 /)
+(defalias aslash (auto-shift 175 /))
+(deflayer base (flow-tap 150 (auto-shift 175 a)) (auto-shift 175 1) @aslash)
+```
+
+- Release before the timeout or roll into another key to send a plain tap.
+- Hold through the timeout to press left Shift and the target key. The
+  target stays down until release, allowing normal OS repeat. Pressing
+  another key first lifts the generated Shift before that key is processed.
+- With a modifier already down, the target goes down immediately and
+  follows your release. This keeps shortcuts responsive.
+- Flow Tap can force the plain tap during fast typing. Caps Word and
+  Key Overrides still apply, and Repeat remembers the resolved stroke.
+
+The OS layout determines shifted symbols. On US QWERTY, holding `1`
+produces `!` and holding `/` produces `?`.
 
 # Flow Tap
 

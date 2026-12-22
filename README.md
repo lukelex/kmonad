@@ -57,6 +57,18 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Auto Shift
+
+Tap A for `a`, or hold it for 175 ms for `A`. The same rule works for
+digits and punctuation using your operating system's keyboard layout.
+
+```lisp
+(defsrc a 1 /)
+(deflayer base (auto-shift 175 a) (auto-shift 175 1) (auto-shift 175 /))
+```
+
+See [Auto Shift](doc/quick-reference.md#auto-shift) for rolls and shortcuts.
+
 #### Flow Tap
 
 Tap A immediately during fast typing. After a pause, A can act as Ctrl:

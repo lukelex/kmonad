@@ -346,6 +346,7 @@ keywordButtons =
   , (,) "stepped"                  $ KStepped               <$> buttonsP
   , (,) "tap-hold"                 $ KTapHold               <$> numP     <*> buttonP <*> buttonP
   , (,) "flow-tap"                 $ KFlowTap               <$> numP     <*> buttonP
+  , (,) "auto-shift"               $ KAutoShift             <$> numP     <*> keycodeP
   , (,) "tap-hold-next"            $ KTapHoldNext           <$> numP     <*> buttonP <*> buttonP <*> timeoutP
   , (,) "tap-next-release"         $ KTapNextRelease        <$> buttonP  <*> buttonP
   , (,) "tap-hold-next-release"    $ KTapHoldNextRelease    <$> numP     <*> buttonP <*> buttonP <*> timeoutP

@@ -88,6 +88,7 @@ data JoinError
   | NotAKeycode      DefButton
   | InvalidCombo Text
   | InvalidAlternate
+  | InvalidAutoShift
   | InvalidOverride Text
   | InvalidHands Text
 
@@ -95,6 +96,7 @@ instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
+    InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
     InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
     InvalidHands msg -> "Invalid defhands: " <> T.unpack msg
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
@@ -265,6 +267,7 @@ isFlow _ = False
 
 needsState :: DefButton -> Bool
 needsState KRepeat = True
+needsState (KAutoShift _ _) = True
 needsState (KAlternateRepeat _) = True
 needsState (KCapsWord _) = True
 needsState _ = False
@@ -483,6 +486,9 @@ joinButton ns als =
     KTapNext t h       -> binary tapNext t h
     KTapHold s t h     -> binary (tapHold (fi s)) t h
     KFlowTap ms b      -> jst $ flowTap (fromIntegral ms) <$> go b
+    KAutoShift ms k
+      | ms <= 0 || O.modifier k -> throwError InvalidAutoShift
+      | otherwise -> ret (autoShift (fi ms) k)
     KTapHoldNext s t h mtb -> timed tapHoldNext s t h mtb
     KTapNextRelease t h -> binary tapNextRelease t h
     KTapHoldNextRelease ms t h mtb -> timed tapHoldNextRelease ms t h mtb
