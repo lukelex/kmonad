@@ -83,7 +83,20 @@ chords = concatMap (\ks -> map mkPress ks <> map mkRelease ks)
   [[KeyJ,KeyK,KeyL],[KeyK,KeyJ],[KeyJ],[KeyN,KeyM]]
 chordOutput = concatMap tap [KeyTab,KeyEsc,KeyJ,KeySpace]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap deriving Eq
+repeatConfig :: Text
+repeatConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b c d e)"
+  , "(deflayer base C-z (alternate-repeat) (repeat-key) left (alternate-repeat (left up)))"
+  ]
+
+repeatInput, repeatOutput :: [KeyEvent]
+repeatInput = concatMap tap [KeyA,KeyB,KeyC,KeyD,KeyE,KeyC]
+repeatOutput = concatMap shortcut [KeyZ,KeyY,KeyZ] <> concatMap tap [KeyLeft,KeyUp,KeyLeft]
+  where shortcut k = [mkPress KeyLeftCtrl] <> tap k <> [mkRelease KeyLeftCtrl]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats deriving Eq
 
 main :: IO ()
 main = do
@@ -107,16 +120,18 @@ run args = do
         "simple" | k `mod` 100 == 0 -> pure (k, x, m, Simple)
         "unrelated" -> pure (k, x, m, Unrelated)
         "overlap" -> pure (k, x, m, Overlap)
+        "repeat" -> pure (k, x, m, Repeats)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "expected profile or soak (soak rounds must be a multiple of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Repeats = repeatConfig
              | baseline = simpleConfig <> comboRules
              | otherwise = config
     cfg <- either (throwString . show) joinConfigIO (parseTokens (base <> extraLayers layers))
@@ -136,8 +151,11 @@ run args = do
           KeyA -> KeyX
           KeyB -> KeyY
           _ -> k
-        inputRound = if mode == Overlap then chords else typed
+        inputRound | mode == Overlap = chords
+                   | mode == Repeats = repeatInput
+                   | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Repeats = repeatOutput
                     | baseline = map remap typed
                     | otherwise = expected
     inputs <- newIORef (map record (stream inputRound timed overlap))

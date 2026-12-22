@@ -244,6 +244,18 @@ window avoids accidental expiry under scheduler load; every decision in this
 trace settles through input. Idle expiry is covered separately in `ComboSpec`.
 Use `overlap 100000 0 quiet` to run the third case alone.
 
+### Repeat regression benchmark
+
+```
+cabal bench typing --benchmark-options='repeat 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round sends Ctrl+Z, its alternate Ctrl+Y, and Repeat to check that the
+source shortcut remains Ctrl+Z. It then checks a custom Left/Up pair and
+repeats Left. The latency probe measures the alternate binding press through
+the resulting Y press, including the generated Ctrl press. The sink verifies
+all 18 key transitions per round plus the final two marker events.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
