@@ -1058,6 +1058,10 @@
   You should see h repeat. Wait a moment and press H with J for Ctrl+J.
   The 150 ms window runs from the first press to the second press.
 
+  Try `retro-tap` on K. Hold K alone for a second, then release it. Ctrl
+  goes down after 200 ms, but you still get k when you let go. Press J
+  while holding K and you get Ctrl+J without a trailing k.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1075,6 +1079,7 @@
   dalt (flow-tap 150 (tap-hold-next-press 200 d lalt))
   af (auto-shift 175 f)
   qh (quick-tap 150 200 h lctl)
+  rk (retro-tap 200 k lctl)
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1085,7 +1090,7 @@
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  @thn @act _    @dalt @af _    @qh  _    _    _    _    _    _
+  @thn @act _    @dalt @af _    @qh  _    @rk  _    _    _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )

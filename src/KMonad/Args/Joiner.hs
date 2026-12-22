@@ -492,6 +492,7 @@ joinButton ns als =
     KTapHold s t h     -> binary (tapHold (fi s)) t h
     KFlowTap ms b      -> jst $ flowTap (fromIntegral ms) <$> go b
     KQuickTap window ms t h mtb -> timed (quickTap (fromIntegral window)) ms t h mtb
+    KRetroTap ms t h -> binary (retroTap (fi ms)) t h
     KAutoShift ms k
       | ms <= 0 || O.modifier k -> throwError InvalidAutoShift
       | otherwise -> ret (autoShift (fi ms) k)

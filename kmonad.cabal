@@ -245,6 +245,7 @@ test-suite spec
       KMonad.FlowTapSpec
       KMonad.AutoShiftSpec
       KMonad.QuickTapSpec
+      KMonad.RetroTapSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*

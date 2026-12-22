@@ -62,6 +62,7 @@ module KMonad.Model.Button
   , flowTap
   , autoShift
   , quickTap
+  , retroTap
   , tapMacro
   , tapMacroRelease
   , steppedButton
@@ -388,6 +389,17 @@ tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   where
     onTimeout :: MonadK m =>  m ()
     onTimeout = press $ fromMaybe h mtb
+
+-- | After an idle timeout the hold is live, but an uninterrupted release
+-- still taps. Register the release of the hold before the late tap hook.
+retroTap :: Milliseconds -> Button -> Button -> Button
+retroTap ms t h = tapHoldNextPress ms t h (Just idleHold)
+  where
+    idleHold = onPress $ do
+      press h
+      own <- matchMy Release
+      await (\e -> own e || isPress e) $ \e ->
+        if own e then tap t $> Catch else pure NoCatch
 
 -- | A second press holds the tap key for OS repeat. Only a completed
 -- tap or a repeat can arm the next press; a hold never does.

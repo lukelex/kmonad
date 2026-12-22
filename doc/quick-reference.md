@@ -11,6 +11,7 @@
 - [Flow Tap](#flow-tap)
 - [Auto Shift](#auto-shift)
 - [Quick Tap](#quick-tap)
+- [Retro Tapping](#retro-tapping)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -167,6 +168,26 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Retro Tapping
+
+`retro-tap` takes a timeout in milliseconds, a tap button and a hold button.
+
+```lisp
+(defsrc a j)
+(deflayer base (retro-tap 200 a lctl) j)
+```
+
+- Release A before 200 ms to type `a`.
+- Press J while holding A to send Ctrl+J, whether or not 200 ms have passed.
+- Hold A alone for 200 ms to press Ctrl. When you release A, KMonad
+  releases Ctrl first and then taps A.
+
+Any other press reaching the input hooks cancels the late tap, even a
+blocked key. Releasing an older key does not. Use a reversible hold action
+such as a modifier or `layer-toggle`. The OS sees the modifier press and
+release even when you type the late tap, so a standalone Alt or Meta
+binding may also open a menu.
 
 # Quick Tap
 

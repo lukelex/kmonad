@@ -73,6 +73,7 @@ data DefButton
   | KTapHold Int DefButton DefButton       -- ^ Do 2 things based on behavior and delay
   | KFlowTap Int DefButton
   | KQuickTap Int Int DefButton DefButton (Maybe DefButton)
+  | KRetroTap Int DefButton DefButton
   | KAutoShift Int Keycode
   | KTapHoldNext Int DefButton DefButton (Maybe DefButton)
     -- ^ Mixture between KTapNext and KTapHold

@@ -57,6 +57,18 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Retro Tapping
+
+Hold A for Ctrl, then press J for Ctrl+J. Release A without pressing
+another key to type `a`, even after the timeout.
+
+```lisp
+(defsrc a j)
+(deflayer base (retro-tap 200 a lctl) j)
+```
+
+See [Retro Tapping](doc/quick-reference.md#retro-tapping) for release behavior.
+
 #### Quick Tap
 
 Tap A for Backspace, then press A again within 150 ms and hold it to
