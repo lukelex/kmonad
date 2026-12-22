@@ -439,6 +439,31 @@
   defsrc, even when the current layer changes what they type.
   -------------------------------------------------------------------------- |#
 
+#| --------------------------------------------------------------------------
+                     Optional: key overrides
+
+  Copy this block outside the comment to try Shift+Backspace for Delete:
+
+    (defoverride
+      (shift bspc) del
+      (ctrl shift h) (lctl left))
+
+  Hold either Shift and tap Backspace. KMonad releases Shift, taps Delete,
+  then restores Shift if you're still holding it. Try releasing Shift first.
+  The next letter should come out lowercase.
+
+  In the second rule, both Ctrl and Shift are required. The replacement
+  explicitly adds left Ctrl, so the application gets Ctrl+Left.
+
+  To change only right Shift+Backspace on the qwerty layer, add:
+
+    (defoverride :layer qwerty
+      (rsft bspc) home)
+
+  This rule takes priority over the global one while qwerty is on top.
+  Overrides match the keys your buttons send, after layer mapping.
+  -------------------------------------------------------------------------- |#
+
 (deflayer phone :source numpad
   :implicit-around disabled
   nlck kp/ kp* kp-

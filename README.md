@@ -57,6 +57,17 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Key Overrides
+
+Use Shift+Backspace for Delete while keeping Backspace on its own:
+
+```lisp
+(defoverride (shift bspc) del)
+```
+
+Either Shift works. See [Key Overrides](doc/quick-reference.md#key-overrides)
+for layer-specific rules and replacement shortcuts.
+
 #### Caps Word
 
 Map a button to `(caps-word)` and tap it before typing an identifier.
