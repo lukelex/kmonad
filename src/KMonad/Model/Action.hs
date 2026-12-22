@@ -153,6 +153,10 @@ class Monad m => MonadKIO m where
   layerOp    :: LayerOp -> m ()
   -- | Insert an event in the input queue
   inject     :: KeyEvent -> m ()
+  -- Resolve a decision before retrying the current event. A replaying
+  -- interpreter must keep later events behind the retried event.
+  replayAfter :: KeyEvent -> m () -> m ()
+  replayAfter e action' = action' *> inject e
   -- | Run a shell-command
   shellCmd   :: Text -> m ()
 

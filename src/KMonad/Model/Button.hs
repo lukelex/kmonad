@@ -507,7 +507,7 @@ chordalHold sameHand ms t h mtb = onPress' t $ do
     -- We catch the event of ButtonX that triggered this action, and then
     -- we rethrow this event after holding.
     doHold :: MonadK m => KeyEvent -> m Catch
-    doHold e = press h *> hold False *> inject e $> Catch
+    doHold e = replayAfter e (press h *> hold False) $> Catch
 
 -- | Create a 'Button' that contains a number of delays and 'Button's. As long
 -- as the next press is registered before the timeout, the multiTap descends

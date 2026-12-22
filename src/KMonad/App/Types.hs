@@ -188,6 +188,10 @@ instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
 
   registerTap h = view inHooks >>= flip Hs.registerTap h
 
+  replayAfter e action' = do
+    d <- view dispatch
+    Dp.beforeEvent d e action'
+
   -- Layer-ops are sent to the 'Keymap'
   layerOp o = view keymap >>= \hl -> Km.layerOp hl o
 

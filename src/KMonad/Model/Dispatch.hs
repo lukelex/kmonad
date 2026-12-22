@@ -113,7 +113,7 @@ rerun d es = atomically $ readTVar (d^.rerunBuf) >>= \case
   [] -> writeTVar (d^.rerunBuf) es
   _ -> modifyTVar' (d^.pending) (Seq.|> es)
 
--- The sole consumer has pulled e, but an earlier deadline must run first.
+-- The sole consumer has pulled e, but a tap decision must run first.
 -- Keep any input unblocked by that action ahead of e, and the untouched
 -- replay tail behind it. Never interleave a release with later presses.
 beforeEvent :: MonadUnliftIO m => Dispatch -> KeyEvent -> m () -> m ()
