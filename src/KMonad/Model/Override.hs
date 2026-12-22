@@ -1,7 +1,7 @@
 -- | Resolve modifier-dependent key replacements before Caps Word and
 -- repeat history. Only ordinary input strokes enter this module.
 module KMonad.Model.Override
-  ( Mod(..), Rule(..), Overrides, compile, apply, applyRaw, scoped ) where
+  ( Mod(..), Rule(..), Overrides, compile, apply, applyWith, applyRaw, scoped ) where
 
 import KMonad.Keyboard
 import KMonad.Model.Output (modifier)
@@ -69,7 +69,12 @@ applyRaw layer owner e state
   | otherwise = apply layer owner e state
 
 apply :: LayerTag -> KeyEvent -> KeyEvent -> Overrides -> (Overrides,[KeyEvent])
-apply layer owner e state
+apply = applyWith []
+
+-- One-shot modifiers belong only to the resolved stroke. They participate
+-- in matching but never enter physical ownership or get restored on key-up.
+applyWith :: [Keycode] -> LayerTag -> KeyEvent -> KeyEvent -> Overrides -> (Overrides,[KeyEvent])
+applyWith extra layer owner e state
   | modifier k =
       let mods = if isPress e then physical state <> [k] else L.delete k (physical state)
           next = state { physical = mods }
@@ -77,10 +82,11 @@ apply layer owner e state
   | isPress e =
       let matches (Rule scope required _ _ _) =
             maybe True (== layer) scope &&
-            all (any (`elem` physical state) . members) required
+            all (any (`elem` (physical state <> extra)) . members) required
           binding = case L.find matches (M.findWithDefault [] k (rules state)) of
-            Just (Rule _ masked _ added replacement) -> Pressed owner k replacement masked added
-            Nothing -> Pressed owner k k [] []
+            Just (Rule _ masked _ added replacement) ->
+              Pressed owner k replacement masked (filter (`notElem` concatMap members masked) extra <> added)
+            Nothing -> Pressed owner k k [] extra
           next = state { pressed = binding : pressed state }
           target = output binding
       in (next,changes next <> [mkPress target | not (held target state)])
