@@ -72,6 +72,7 @@ data DefButton
   | KTapNext DefButton DefButton           -- ^ Do 2 things based on behavior
   | KTapHold Int DefButton DefButton       -- ^ Do 2 things based on behavior and delay
   | KFlowTap Int DefButton
+  | KQuickTap Int Int DefButton DefButton (Maybe DefButton)
   | KAutoShift Int Keycode
   | KTapHoldNext Int DefButton DefButton (Maybe DefButton)
     -- ^ Mixture between KTapNext and KTapHold
@@ -139,6 +140,7 @@ data CfgToken = CfgToken
   , _needsHistory :: Bool
   , _overridePlan :: Maybe Override.Overrides
   , _needsFlow :: Bool
+  , _needsQuickTap :: Bool
   }
 makeClassy ''CfgToken
 

@@ -10,6 +10,7 @@
 - [Chordal Hold](#chordal-hold)
 - [Flow Tap](#flow-tap)
 - [Auto Shift](#auto-shift)
+- [Quick Tap](#quick-tap)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -166,6 +167,27 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Quick Tap
+
+`quick-tap` takes a repeat window, a hold timeout (both in milliseconds),
+a tap button and a hold button.
+
+```lisp
+(defsrc a j)
+(deflayer base (quick-tap 150 200 bspc lctl :timeout-button lalt) j)
+```
+
+On a fresh press this works like `tap-hold-next-press`: tap A for
+Backspace, press J while A is down for Ctrl+J, or wait 200 ms for Alt.
+Without `:timeout-button`, the timeout would also give Ctrl.
+
+After a tap, press the same binding again **less than 150 ms from the
+previous press** to hold Backspace immediately. Your OS controls repeat
+speed. Each consecutive repeat renews the window. Zero disables it.
+A hold or any intervening press reaching the keymap ends the sequence.
+Positions, layers and combos have separate binding identities, even if
+they use the same alias.
 
 # Auto Shift
 

@@ -1,0 +1,50 @@
+module KMonad.QuickTapSpec (spec) where
+
+import KMonad.Keyboard
+import KMonad.Prelude hiding (repeated)
+import KMonad.Test.Input
+import Test.Hspec
+import Test.QuickCheck (property)
+
+spec :: Spec
+spec = do
+  let binding = "(quick-tap 150 500 bspc lctl)"
+      base = "(defsrc a b j z) (defalias qt " <> binding <> ") (deflayer base @qt @qt j z)"
+      run text keys = checkApp text (map Right keys)
+      timed t = map (Right . capturedAt t)
+      chord k = [mkPress k] <> tap KeyJ <> [mkRelease k]
+      back = tap KeyBackspace
+      shortcut = chord KeyLeftCtrl
+      repeated = chord KeyBackspace
+      gapTest dt = checkApp base (timed 100 (tap KeyA) <> timed (100+dt) (chord KeyA))
+        (back <> if dt < 150 then repeated else shortcut)
+  it "holds the repeat target through another key until release" $
+    run base (tap KeyA <> chord KeyA) (back <> repeated)
+  it "disables repeats at zero" $
+    checkApp "(defsrc a j z) (deflayer base (quick-tap 0 500 bspc lctl) j z)"
+      (timed 10 (tap KeyA <> chord KeyA)) (back <> shortcut)
+  it "uses the strict press-to-press boundary" $
+    mapM_ gapTest [0,149,150,151]
+  it "checks arbitrary gaps" $ property $ \dt -> gapTest (dt `mod` 300)
+  it "does not extend the window to the release time" $
+    checkApp base (timed 0 [mkPress KeyA] <> timed 149 [mkRelease KeyA] <> timed 151 (chord KeyA))
+      (back <> shortcut)
+  it "renews the window on a third quick press" $
+    checkApp base (timed 0 (tap KeyA) <> timed 140 (tap KeyA) <> timed 280 (chord KeyA))
+      (back <> back <> repeated)
+  it "resets on an intervening press, including an unmapped key" $
+    run base (tap KeyA <> tap KeyX <> chord KeyA) (back <> shortcut)
+  it "does not share history between positions using one alias" $
+    run base (tap KeyA <> chord KeyB) (back <> shortcut)
+  it "distinguishes layers even without an intervening press" $
+    run ("(defsrc a b j z) (defalias qt " <> binding <> ") (deflayer base @qt (layer-toggle nav) j z) " <>
+         "(deflayer nav @qt _ _ _)")
+      ([mkPress KeyB] <> tap KeyA <> [mkRelease KeyB] <> chord KeyA) (back <> shortcut)
+  it "does not arm after a timeout hold" $
+    checkApp "(defsrc a j z) (deflayer base (quick-tap 500 10 bspc lctl :timeout-button lalt) j z)"
+      ([Right (mkPress KeyA),Left (mkPress KeyLeftAlt),Right (mkRelease KeyA)] <> map Right (chord KeyA))
+      (tap KeyLeftAlt <> shortcut)
+  it "supports virtual bindings in either combo order" $
+    run ("(defsrc a b j z) (deflayer base a b j z) (defcombo 500 (a b) " <> binding <> ")")
+      ([mkPress KeyA,mkPress KeyB,mkRelease KeyA,mkRelease KeyB,mkPress KeyB,mkPress KeyA] <>
+       tap KeyJ <> [mkRelease KeyB,mkRelease KeyA]) (back <> repeated)

@@ -256,6 +256,7 @@ joinConfig' = do
     , _combos = combos'
     , _needsHistory = any (usesButton needsState) es
     , _needsFlow = any (usesButton isFlow) es
+    , _needsQuickTap = any (usesButton isQuickTap) es
     , _overridePlan = overrides
     }
 
@@ -264,6 +265,10 @@ joinConfig' = do
 isFlow :: DefButton -> Bool
 isFlow (KFlowTap _ _) = True
 isFlow _ = False
+
+isQuickTap :: DefButton -> Bool
+isQuickTap KQuickTap{} = True
+isQuickTap _ = False
 
 needsState :: DefButton -> Bool
 needsState KRepeat = True
@@ -486,6 +491,7 @@ joinButton ns als =
     KTapNext t h       -> binary tapNext t h
     KTapHold s t h     -> binary (tapHold (fi s)) t h
     KFlowTap ms b      -> jst $ flowTap (fromIntegral ms) <$> go b
+    KQuickTap window ms t h mtb -> timed (quickTap (fromIntegral window)) ms t h mtb
     KAutoShift ms k
       | ms <= 0 || O.modifier k -> throwError InvalidAutoShift
       | otherwise -> ret (autoShift (fi ms) k)

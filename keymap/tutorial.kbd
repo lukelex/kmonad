@@ -1054,6 +1054,10 @@
   for 175 ms to type F. Roll F into G before that timeout to type fg.
   Holding Ctrl first sends Ctrl+F immediately.
 
+  Try `quick-tap` on H. Tap H, then quickly press H again and hold it.
+  You should see h repeat. Wait a moment and press H with J for Ctrl+J.
+  The 150 ms window runs from the first press to the second press.
+
   -------------------------------------------------------------------------- |#
 
 (defhands
@@ -1070,6 +1074,7 @@
   act (chordal-hold 200 a lctl)
   dalt (flow-tap 150 (tap-hold-next-press 200 d lalt))
   af (auto-shift 175 f)
+  qh (quick-tap 150 200 h lctl)
   tnh (tap-hold-next-release 2000 x lsft)
 
   ;; Used it the colemak layer
@@ -1080,7 +1085,7 @@
 (deflayer multi-overlay
   @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  @thn @act _    @dalt @af _    _    _    _    _    _    _    _
+  @thn @act _    @dalt @af _    @qh  _    _    _    _    _    _
   @xtn @thp _    _    _    _    _    _    _    _    _    @xth
   @tnr @tnp _              _              _    _    _    @tnh
 )

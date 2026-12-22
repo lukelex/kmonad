@@ -57,6 +57,18 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Quick Tap
+
+Tap A for Backspace, then press A again within 150 ms and hold it to
+repeat Backspace. On a fresh press, holding A for 200 ms gives you Ctrl.
+
+```lisp
+(defsrc a j)
+(deflayer base (quick-tap 150 200 bspc lctl) j)
+```
+
+See [Quick Tap](doc/quick-reference.md#quick-tap) for timing rules.
+
 #### Auto Shift
 
 Tap A for `a`, or hold it for 175 ms for `A`. The same rule works for

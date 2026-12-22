@@ -171,6 +171,10 @@ class MonadKIO m => MonadK m where
   boundStroke = stroke
   inTypingFlow :: Word64 -> m Bool
   inTypingFlow _ = pure False
+  recentTap :: Word64 -> m Bool
+  recentTap _ = pure False
+  rememberTap :: m ()
+  rememberTap = pure ()
   hasModifier :: m Bool
   hasModifier = pure False
   repeatStroke :: Switch -> O.Repeat -> m ()

@@ -98,7 +98,7 @@ initAppEnv cfg = do
             if isJust (captureTime e) then pure e else do
               now <- liftIO getMonotonicTimeNSec
               pure (capturedAt (now `div` 1000000) e)
-      es <- pullToESrc "receiver_proc" (if cfg^.trackFlow then receive else awaitKey src)
+      es <- pullToESrc "receiver_proc" (if cfg^.trackFlow || cfg^.trackQuickTap then receive else awaitKey src)
       pure (V.empty,es,Nothing)
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
@@ -117,6 +117,7 @@ initAppEnv cfg = do
   otv <- lift newEmptyTMVarIO
   history <- if cfg^.trackOutput || cfg^.trackFlow then Just <$> newIORef O.emptyOutput else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
+  memory <- if cfg^.trackQuickTap then Just <$> newIORef Nothing else pure Nothing
   ohk <- Hs.mkHooks $ toESrc otv
 
   -- Setup thread to read from outHooks and emit to keysink
@@ -146,6 +147,8 @@ initAppEnv cfg = do
     , _outputState = history
     , _overrideState = overrides
     , _pressTime = Nothing
+    , _tapMemory = memory
+    , _previousTap = Nothing
     }
 
 --------------------------------------------------------------------------------
@@ -196,10 +199,15 @@ loop :: RIO AppEnv ()
 loop = do
   source <- Sl.pull <$> view sluice
   flow <- view trackFlow
+  memory <- view tapMemory
   forever $ do
     e <- pullESrc source
-    if flow && isPress e
-      then local (set pressTime (captureTime e)) (dispatchKey e)
+    if (flow || isJust memory) && isPress e
+      then do
+        previous <- case memory of
+          Nothing -> pure Nothing
+          Just ref -> atomicModifyIORef' ref (\old -> (Nothing,old))
+        local (set previousTap previous . set pressTime (captureTime e)) (dispatchKey e)
       else dispatchKey e
   where
   dispatchKey :: KeyEvent -> RIO AppEnv ()

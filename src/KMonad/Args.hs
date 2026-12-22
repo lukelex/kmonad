@@ -51,6 +51,7 @@ loadConfig cmd = do
     , _trackOutput  = _needsHistory cgt
     , _overrideCfg  = _overridePlan cgt
     , _trackFlow    = _needsFlow cgt
+    , _trackQuickTap = _needsQuickTap cgt
     }
 
 

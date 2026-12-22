@@ -61,6 +61,7 @@ module KMonad.Model.Button
   , chordalHold
   , flowTap
   , autoShift
+  , quickTap
   , tapMacro
   , tapMacroRelease
   , steppedButton
@@ -387,6 +388,15 @@ tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
   where
     onTimeout :: MonadK m =>  m ()
     onTimeout = press $ fromMaybe h mtb
+
+-- | A second press holds the tap key for OS repeat. Only a completed
+-- tap or a repeat can arm the next press; a hold never does.
+quickTap :: Word64 -> Milliseconds -> Button -> Button -> Maybe Button -> Button
+quickTap window ms t h mtb = onPress' t $ do
+  again <- recentTap window
+  if again then rememberTap *> press t else runAction (firstPress^.pressAction)
+  where
+    firstPress = tapHoldNextPress ms (onTap (rememberTap *> tap t)) h mtb
 
 -- | Every interrupting press settles a roll as a tap. On timeout keep
 -- the target down for OS repeat, dropping Shift before the next press.

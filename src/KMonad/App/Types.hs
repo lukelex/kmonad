@@ -61,6 +61,7 @@ data AppCfg = AppCfg
   , _trackOutput :: Bool
   , _overrideCfg :: Maybe Override.Overrides
   , _trackFlow :: Bool
+  , _trackQuickTap :: Bool
   }
 makeClassy ''AppCfg
 
@@ -88,6 +89,10 @@ data AppEnv = AppEnv
   , _outputState :: Maybe (IORef O.Output)
   , _overrideState :: Maybe (IORef Override.Overrides)
   , _pressTime :: Maybe Word64
+  -- The switch cell is unique to the resolved binding, including layers
+  -- and virtual combos. Keep only the previous tap, never a per-key log.
+  , _tapMemory :: Maybe (IORef (Maybe (MVar Switch, Word64)))
+  , _previousTap :: Maybe (MVar Switch, Word64)
   }
 makeClassy ''AppEnv
 
@@ -124,6 +129,18 @@ instance MonadK (RIO KEnv) where
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
   boundStroke e = routeStroke False (bindingEvent Press) e
+  recentTap window = do
+    owner <- view (bEnv.lastSwitch)
+    previous <- view previousTap
+    now <- view pressTime
+    pure $ case (previous,now) of
+      (Just (source,start),Just end) -> source == owner && end >= start && end - start < window
+      _ -> False
+  rememberTap = do
+    owner <- view (bEnv.lastSwitch)
+    time <- view pressTime
+    memory <- view tapMemory
+    for_ memory $ \ref -> writeIORef ref ((owner,) <$> time)
   hasModifier = view outputState >>= maybe (pure False) (fmap O.modifierDown . readIORef)
   inTypingFlow window = do
     at <- view pressTime

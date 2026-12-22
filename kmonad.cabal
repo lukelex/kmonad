@@ -244,6 +244,7 @@ test-suite spec
       KMonad.ChordalHoldSpec
       KMonad.FlowTapSpec
       KMonad.AutoShiftSpec
+      KMonad.QuickTapSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*
