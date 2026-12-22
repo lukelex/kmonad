@@ -202,8 +202,9 @@ and playback under load. Report allocations/event, throughput and p50/p99
 capture-to-writer latency, separating intentional decision time and configured
 output delay. Proposed initial gate: no extra timer, thread or STM handoff
 per ordinary key; investigate regressions above 5% in warm throughput or
-allocation, and any repeatable p99 increase beyond baseline noise. Run on the
-same machine and build settings. These are targets, not benchmark results.
+allocation, and any repeatable p99 increase beyond baseline noise. For the
+typing benchmark use the paired comparison below to distinguish a repeatable
+change from an unusually slow run.
 
 ### Running the long-use baseline (Linux)
 
@@ -242,3 +243,62 @@ It measures from the final L press to the resulting Tab press. The 500 ms
 window avoids accidental expiry under scheduler load; every decision in this
 trace settles through input. Idle expiry is covered separately in `ComboSpec`.
 Use `overlap 100000 0 quiet` to run the third case alone.
+
+### Comparing revisions on Linux
+
+Build `bench:typing` at both revisions with the same GHC, dependencies and
+optimization flags. Save each executable separately (`cabal list-bin
+bench:typing` prints its path). Both need the five-window benchmark format.
+Stop builds and other heavy work before measuring. Pick two available CPUs
+on different physical cores (`lscpu -e=CPU,CORE`).
+
+```sh
+taskset -c 4,5 python3 bench/compare.py /path/to/base /path/to/candidate --samples runs.jsonl
+```
+
+First compare the baseline to itself to check the host. The script runs
+each workload in nine pairs of fresh processes, alternating which executable
+goes first. Each process uses `+RTS -N1 -T`, discards its first window and
+reports the median of the other four. The script compares these per-process
+values within each pair. This avoids treating windows in one session as
+independent trials. Each process must also verify the full output stream.
+Keep the JSON lines for inspecting individual pairs.
+
+| Metric | Change considered harmful |
+| --- | --- |
+| Rounds per second | decrease over 5% |
+| Allocated bytes per round | increase over 2% |
+| p99 latency | increase over 15%, with a 2 µs minimum based on median baseline latency |
+
+Exit 1 means all nine pairs exceeded a limit for the same metric and workload.
+Exit 2 means a median exceeded its limit with inconsistent pairs, or the
+median absolute deviation (MAD) of the paired changes exceeded that limit.
+Repeat on a quieter host with `--rounds 50000`. Exit 0 means all medians
+and spreads passed. A failed benchmark or missing measurements invalidate
+the comparison.
+The thresholds are engineering tolerances. Requiring nine consistent pairs
+reduces false alarms: under independent, equally likely directions, the
+chance of nine slowdowns for one metric is 1/512. Sustained host contention
+or thermal drift can violate that assumption. Treat post-GC live heap and
+RSS as diagnostics; compare their trends separately in long runs.
+
+#### Calibration
+
+On this Linux host (GHC 9.6.7, CPUs 4 and 5), comparing the same executable
+against itself at 10,000 rounds per process gave these paired deviations.
+Each column is the median absolute deviation in percentage points.
+
+| Workload | Throughput, N2 | Throughput, N1 | p99, N2 | p99, N1 |
+| --- | ---: | ---: | ---: | ---: |
+| Simple | 3.0 | 1.7 | 3.7 | 9.4 |
+| Unrelated combos | 4.2 | 2.5 | 9.7 | 5.7 |
+| Overlapping combos | 4.2 | 2.1 | 6.1 | 9.5 |
+| Complex soak | 35.7 | 1.4 | 39.8 | 12.3 |
+
+Allocation MAD stayed at or below 1 percentage point. The two-capability
+soak even showed an apparent 16% throughput improvement with identical code.
+Use one capability for the default comparison; all four workloads passed
+the same-binary check there. Also run `--capabilities 2` to exercise parallel
+execution and report it separately. These runs happened at different times;
+they do not isolate scheduler effects from changing host load. Recalibrate on
+the target runner before making this a required CI check.
