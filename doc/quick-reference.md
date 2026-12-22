@@ -7,6 +7,7 @@
     - [Other Configuration Options](#other-configuration-options)
     - [Full Example](#full-example)
 - [Combos](#combos)
+- [Chordal Hold](#chordal-hold)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -163,6 +164,39 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Chordal Hold
+
+`chordal-hold` decides between tap and hold using the hand that presses
+the next key. Add one top-level `defhands` block and use the button on
+the dual-role keys you want to change.
+
+```lisp
+(defsrc a s j k spc)
+(defhands (left a s) (right j k))
+(defalias
+  act (chordal-hold 200 a lctl)
+  jsh (chordal-hold 200 j rsft :timeout-button ralt))
+(deflayer base @act s @jsh k spc)
+```
+
+While A is down, before 200 ms:
+
+- Release A alone to type `a`.
+- Press S to type `a` immediately, then process S normally.
+- Press K to hold Ctrl for K. Releasing A releases Ctrl.
+- Press Space to hold Ctrl. A key omitted from either hand assignment
+  uses the ordinary `tap-hold-next-press` behavior.
+
+If no press decides the action before the deadline, the hold action starts.
+`:timeout-button` replaces that action only on timeout. In the example J
+holds right Shift for an opposite-hand chord, or right Alt after 200 ms
+alone. Releases of older keys do not restart the timer.
+
+List physical key names once each, left group first. Positions stay the same
+across layers and aliases. You can include fallthrough keys outside `defsrc`.
+A combo uses its first **declared** member as its position, regardless of
+press order. `defhands` leaves existing tap-hold buttons unchanged.
 
 # Key Overrides
 

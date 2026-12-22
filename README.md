@@ -57,6 +57,20 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Chordal Hold
+
+Use a home-row key as a modifier without turning quick same-hand rolls
+into shortcuts. With these bindings, rolling A into S types `as`, while
+holding A and pressing J sends Ctrl+J:
+
+```lisp
+(defsrc a s j)
+(defhands (left a s) (right j))
+(deflayer base (chordal-hold 200 a lctl) s j)
+```
+
+See [Chordal Hold](doc/quick-reference.md#chordal-hold) for timeout and hand assignment rules.
+
 #### Key Overrides
 
 Use Shift+Backspace for Delete while keeping Backspace on its own:

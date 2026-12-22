@@ -79,6 +79,8 @@ data DefButton
   | KTapNextPress DefButton DefButton      -- ^ Like KTapNextRelease but also hold on presses
   | KTapHoldNextPress Int DefButton DefButton (Maybe DefButton)
     -- ^ Like KTapNextPress but with a timeout
+  | KChordalHold Int DefButton DefButton (Maybe DefButton)
+    -- ^ Like KTapHoldNextPress, tapping on same-hand interruptions
   | KAroundNext DefButton                  -- ^ Surround a future button
   | KAroundNextSingle DefButton            -- ^ Surround a future button
   | KMultiTap [(Int, DefButton)] DefButton -- ^ Do things depending on tap-count
@@ -232,6 +234,7 @@ data KExpr
   | KDefAlias DefAlias
   | KDefCombo Int (Maybe LayerTag) [([Keycode], DefButton)]
   | KDefOverride [Override.Rule]
+  | KDefHands [Keycode] [Keycode]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

@@ -89,12 +89,14 @@ data JoinError
   | InvalidCombo Text
   | InvalidAlternate
   | InvalidOverride Text
+  | InvalidHands Text
 
 instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
+    InvalidHands msg -> "Invalid defhands: " <> T.unpack msg
     DuplicateBlock    t   -> "Encountered duplicate block of type: " <> T.unpack t
     MissingBlock      t   -> "Missing at least 1 block of type: "    <> T.unpack t
     DuplicateAlias    t   -> "Multiple aliases of the same name: "   <> T.unpack t
@@ -127,6 +129,8 @@ instance Show JoinError where
 
 instance Exception JoinError
 
+data Hand = LeftHand | RightHand deriving Eq
+
 -- | Joining Config
 data JCfg = JCfg
   { _cmpKey  :: Button  -- ^ How to prefix compose-sequences
@@ -134,6 +138,7 @@ data JCfg = JCfg
   , _kes     :: [KExpr] -- ^ The source expressions we operate on
   , _settings :: DefSettings
   , _composePause :: Either JoinError (Maybe Button)
+  , _handMap :: Maybe (M.HashMap Keycode Hand)
   }
 makeLenses ''JCfg
 
@@ -141,15 +146,36 @@ defJCfg :: [KExpr] -> Either JoinError JCfg
 defJCfg es = case onlyOne (extract _KDefCfg es) of
   Left None -> Left (MissingBlock "defcfg")
   Left Duplicate -> Left (DuplicateBlock "defcfg")
-  Right cfg -> Right JCfg
-    { _cmpKey = emitB KeyRightAlt
-    , _implArnd = IAAround
-    , _kes = es
-    , _settings = cfg
-    -- Preserve lazy validation: duplicate delays only matter at the first
-    -- compose sequence, which may itself appear inside the compose key.
-    , _composePause = fmap delayButton <$> delaySetting cfg "cmp-seq-delay" _SCmpSeqDelay Nothing
-    }
+  Right cfg -> do
+    assignments <- joinHands (extract _KDefHands es)
+    pure JCfg
+      { _cmpKey = emitB KeyRightAlt
+      , _implArnd = IAAround
+      , _kes = es
+      , _settings = cfg
+      , _handMap = assignments
+      -- Preserve lazy validation: duplicate delays only matter at the first
+      -- compose sequence, which may itself appear inside the compose key.
+      , _composePause = fmap delayButton <$> delaySetting cfg "cmp-seq-delay" _SCmpSeqDelay Nothing
+      }
+
+-- Hand assignments describe physical positions, including fallthrough keys
+-- omitted from a sparse defsrc. Compile once and share across all layers.
+joinHands :: [([Keycode],[Keycode])] -> Either JoinError (Maybe (M.HashMap Keycode Hand))
+joinHands [] = Right Nothing
+joinHands [(ls,rs)]
+  | null ls || null rs = Left (InvalidHands "both hands need at least one key")
+  | otherwise = Just <$> foldM assign M.empty (map (,LeftHand) ls <> map (,RightHand) rs)
+  where
+    assign table (k,hand)
+      | M.member k table = Left (InvalidHands ("duplicate key " <> tshow k))
+      | otherwise = Right (M.insert k hand table)
+joinHands _ = Left (DuplicateBlock "defhands")
+
+sameHand :: M.HashMap Keycode Hand -> Keycode -> Keycode -> Bool
+sameHand hands a b = case M.lookup a hands of
+  Nothing -> False
+  Just hand -> M.lookup b hands == Just hand
 
 -- | Monad in which we join, just Except over Reader
 newtype J a = J { unJ :: ExceptT JoinError (Reader JCfg) a }
@@ -454,6 +480,9 @@ joinButton ns als =
     KTapHoldNextRelease ms t h mtb -> timed tapHoldNextRelease ms t h mtb
     KTapNextPress t h  -> binary tapNextPress t h
     KTapHoldNextPress ms t h mtb -> timed tapHoldNextPress ms t h mtb
+    KChordalHold ms t h mtb -> do
+      hands <- view handMap >>= maybe (throwError (MissingBlock "defhands")) pure
+      timed (chordalHold (sameHand hands)) ms t h mtb
     KAroundOnly o i    -> binary aroundOnly o i
     KAroundWhenAlone o i -> binary aroundWhenAlone o i
     KAroundImplicit o i  -> joinButton ns als =<< fromImplArnd o i =<< view implArnd

@@ -241,6 +241,7 @@ test-suite spec
       KMonad.TimeSpec
       KMonad.ButtonSpec
       KMonad.ComboSpec
+      KMonad.ChordalHoldSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*
