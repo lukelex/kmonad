@@ -44,6 +44,19 @@ A layer is a set of keymaps assigned to your keyboard's buttons. You can have as
 
 Multi-Use Buttons are one of the distinguishing features of KMonad. You can have a single button do different things based on whether it is pressed quickly in succession, or pressed once, or held. For example, you can configure the **Caps Lock** key to act as an **Escape** button when pressed once and released, a **Ctrl** modifier when held-down, and a button to jump to a layer when pressed twice quickly in succession. You can make the left and right **Shift** keys to act like left and right parentheses (like the Space Cadet Shift keys) when tapped once, and regular **Shift** keys when held down. The possibilities are infinite!
 
+#### Combos
+
+Press **J** and **K** together for **Escape**, or type them separately for their usual actions.
+If `j` and `k` are in your `defsrc`, add this top-level block:
+
+```lisp
+(defcombo 40
+  (j k) esc)
+```
+
+Either order works. Press the second key within 40 ms while holding the first.
+See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
+
 #### Command Buttons
 
 With Command Buttons you can trigger shell commands with a tap of any button.

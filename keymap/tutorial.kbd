@@ -404,6 +404,33 @@
   lctl @num lalt           spc            ralt rmet @sym @tst
 )
 
+#| --------------------------------------------------------------------------
+                     Optional: pressing keys together
+
+  To try combos, copy the following block outside this comment:
+
+    (defcombo 40
+      (j k) esc
+      (d f) (layer-toggle numbers))
+
+  Hold J and press K within 40 milliseconds. You should get Escape. Try K
+  first: order doesn't matter. Tap J on its own and you still get J.
+  If J is a tap-hold button, its timer starts at the original press.
+
+  Now hold D and F together. While both are down, try the numbers layer
+  defined below. Releasing either key returns you to the previous layer.
+
+  To make a combo work only while qwerty is on top, add a separate block:
+
+    (defcombo 40 :layer qwerty
+      (j k l) (tap-macro h i))
+
+  With both blocks active, J+K waits for a possible L. Press L within the
+  original 40 ms to type "hi", or release J or K to get Escape. All blocks
+  use the same window. The names in each chord refer to physical keys from
+  defsrc, even when the current layer changes what they type.
+  -------------------------------------------------------------------------- |#
+
 (deflayer phone :source numpad
   :implicit-around disabled
   nlck kp/ kp* kp-
