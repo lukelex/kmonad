@@ -384,6 +384,17 @@ cabal bench typing --benchmark-options='dynamic-macro 100000 0 quiet +RTS -N1 -T
 Each round replaces slot 1 with Shift+J followed by K, plays it immediately
 and probes B → Y after playback. The sink checks all 14 transitions per round.
 
+### Mouse keys regression benchmark
+
+```
+cabal bench typing --benchmark-options='mouse 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round drags right one step, releases, scrolls down and measures B → Y.
+The virtual sink checks four pointer events and two keyboard events. The
+workload exercises rapid timer setup and release; held movement and wheel
+cadence are checked separately in `PointerSpec`.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates

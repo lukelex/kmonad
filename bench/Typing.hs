@@ -1,4 +1,4 @@
-{-# LANGUAGE NoImplicitPrelude, OverloadedStrings #-}
+{-# LANGUAGE NoImplicitPrelude, OverloadedStrings, LambdaCase #-}
 -- cabal bench typing --benchmark-options='200000 +RTS -N2 -s'
 -- cabal bench typing --benchmark-options='profile 200000 500 warn +RTS -N2 -s'
 -- cabal bench typing --benchmark-options='soak 1000000 500 warn +RTS -N2 -s'
@@ -13,6 +13,7 @@ import KMonad.Args.Types (CfgToken(..))
 import KMonad.Keyboard.IO.Linux.DeviceSource (decode64)
 import KMonad.Keyboard.IO.Linux.Types
 import KMonad.Prelude
+import qualified KMonad.Model.Pointer as P
 import Profile
 import qualified RIO.ByteString as B
 import System.Environment (getArgs)
@@ -274,7 +275,15 @@ dynamicInput, dynamicOutput :: [KeyEvent]
 dynamicInput = tap KeyA <> chord KeyH KeyJ <> concatMap tap [KeyK,KeyS,KeyD,KeyB]
 dynamicOutput = concat (replicate 2 (chord KeyLeftShift KeyJ <> tap KeyK)) <> tap KeyY
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic deriving Eq
+mouseConfig :: Text
+mouseConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a s d b)"
+  , "(deflayer base (mouse-button left) (mouse-move right) (mouse-scroll down) y)"
+  ]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic | Mouse deriving Eq
 
 main :: IO ()
 main = do
@@ -309,12 +318,13 @@ run args = do
         "layer-lock" -> pure (k, x, m, Lock)
         "one-shot" -> pure (k, x, m, Shots)
         "dynamic-macro" -> pure (k, x, m, Dynamic)
+        "mouse" -> pure (k, x, m, Mouse)
         "retro-tap" | k `mod` 100 == 0 -> pure (k, x, m, Retro)
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift, retro-tap and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|mouse|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic,Mouse]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
@@ -323,6 +333,7 @@ run args = do
     let base | mode == Simple = simpleConfig
              | mode == Shots = shotConfig
              | mode == Dynamic = dynamicConfig
+             | mode == Mouse = mouseConfig
              | mode == Lock = lockConfig
              | mode == Tri = triConfig
              | mode == Leader = leaderConfig
@@ -365,6 +376,7 @@ run args = do
         inputRound | mode == Overlap = chords
                    | mode == Shots = shotInput
                    | mode == Dynamic = dynamicInput
+                   | mode == Mouse = chord KeyA KeyS <> tap KeyD <> tap KeyB
                    | mode == Lock = lockInput
                    | mode == Tri = triInput
                    | mode == Leader = leaderInput
@@ -380,6 +392,7 @@ run args = do
         wantedRound | mode == Overlap = chordOutput
                     | mode == Shots = shotOutput
                     | mode == Dynamic = dynamicOutput
+                    | mode == Mouse = tap KeyY
                     | mode == Lock = lockOutput
                     | mode == Tri = triOutput
                     | mode == Leader = leaderOutput
@@ -409,7 +422,7 @@ run args = do
               liftIO $ onInput e
               pure e
             _ -> throwString "invalid virtual input"
-    snk <- mkKeySink (pure ()) pure $ \() actual -> do
+    keyboard <- mkKeySink (pure ()) pure $ \() actual -> do
       remaining <- readIORef outputs
       n <- readIORef count
       case remaining of
@@ -421,11 +434,22 @@ run args = do
           when (null rest) $ atomically $ putTMVar done (n+1)
         _ -> throwString $ "output " <> show n <> ": expected " <>
           show (listToMaybe remaining) <> ", got " <> show actual
-    let app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg) (_needsFlow cfg) (_needsQuickTap cfg) (_needsLeader cfg) (_layerRules cfg) (_needsOneShot cfg)
+    pointer <- newIORef $ concat $ replicate rounds
+      [P.ButtonEvent P.Primary Press,P.Motion 3 0,P.ButtonEvent P.Primary Release,P.Wheel 0 (-1)]
+    let checkPointer actual = do
+          readIORef pointer >>= \case
+            wanted:rest | wanted == actual -> writeIORef pointer rest
+            _ -> throwString ("unexpected mouse event " <> show actual)
+          modifyIORef' count (+1)
+        snk | mode == Mouse = (`withPointer` checkPointer) <$> keyboard
+            | otherwise = keyboard
+        app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg) (_needsFlow cfg) (_needsQuickTap cfg) (_needsLeader cfg) (_layerRules cfg) (_needsOneShot cfg)
     start <- liftIO getMonotonicTimeNSec
     total <- either (const (throwString "loop exited early")) pure =<<
       race (runApp app) (atomically $ takeTMVar done)
     end <- liftIO getMonotonicTimeNSec
+    when (mode == Mouse) $ readIORef pointer >>= \remaining ->
+      unless (null remaining) (throwString "missing mouse events")
     pure (keys, total, fromIntegral (end-start) / 1e9 :: Double)
   case result of
     Nothing -> fail "typing timed out"
