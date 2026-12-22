@@ -95,6 +95,7 @@ library
       KMonad.Model.Action
       KMonad.Model.BEnv
       KMonad.Model.Button
+      KMonad.Model.Combo
       KMonad.Model.Dispatch
       KMonad.Model.EventSrc
       KMonad.Model.Hooks
@@ -233,6 +234,7 @@ test-suite spec
       KMonad.PlatformSpec
       KMonad.TimeSpec
       KMonad.ButtonSpec
+      KMonad.ComboSpec
   default-language:
       Haskell2010
   build-tool-depends: hspec-discover:hspec-discover == 2.*
