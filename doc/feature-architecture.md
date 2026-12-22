@@ -267,6 +267,18 @@ pressing a digit, and ends with a space and an unshifted letter. The sink
 checks all 16 transitions, including when Shift is released. Latency runs
 from the B press to its shifted Y output.
 
+### Key override regression benchmark
+
+```
+cabal bench typing --benchmark-options='override 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round replaces Shift+X with Ctrl+Y and releases Shift first. It then
+holds Shift+Backspace for Delete and presses Q while Delete is still down.
+The sink verifies suppression, restoration and both release orders across
+16 transitions per round. Latency runs from the B press mapped to X through
+the replacement Y press.
+
 ### Comparing revisions on Linux
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and

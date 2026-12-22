@@ -115,7 +115,27 @@ capsOutput =
    mkPress KeyLeftShift,mkPress KeyMinus,mkRelease KeyLeftShift,mkPress Key2,mkRelease KeyMinus,mkRelease Key2]
    <> tap KeySpace <> tap KeyQ
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps deriving Eq
+overrideConfig :: Text
+overrideConfig = unlines
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc a b c d)"
+  , "(deflayer base lsft x bspc q)"
+  , "(defoverride (shift x) (lctl y) (shift bspc) del)"
+  ]
+
+-- Release Shift first, then roll through an unrelated key while Delete
+-- is held. Verify the restored Shift goes back up before the next round.
+overrideInput, overrideOutput :: [KeyEvent]
+overrideInput =
+  [mkPress KeyA,mkPress KeyB,mkRelease KeyA,mkRelease KeyB,
+   mkPress KeyA,mkPress KeyC] <> tap KeyD <> [mkRelease KeyC,mkRelease KeyA]
+overrideOutput =
+  tap KeyLeftShift <> [mkPress KeyLeftCtrl] <> tap KeyY <> [mkRelease KeyLeftCtrl] <>
+  tap KeyLeftShift <> [mkPress KeyDelete,mkPress KeyLeftShift] <> tap KeyQ <>
+  [mkRelease KeyLeftShift,mkRelease KeyDelete] <> tap KeyLeftShift
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides deriving Eq
 
 main :: IO ()
 main = do
@@ -141,16 +161,18 @@ run args = do
         "overlap" -> pure (k, x, m, Overlap)
         "repeat" -> pure (k, x, m, Repeats)
         "caps-word" -> pure (k, x, m, Caps)
+        "override" -> pure (k, x, m, Overrides)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
     let base | mode == Simple = simpleConfig
+             | mode == Overrides = overrideConfig
              | mode == Caps = capsConfig
              | mode == Repeats = repeatConfig
              | baseline = simpleConfig <> comboRules
@@ -173,10 +195,12 @@ run args = do
           KeyB -> KeyY
           _ -> k
         inputRound | mode == Overlap = chords
+                   | mode == Overrides = overrideInput
                    | mode == Caps = capsInput
                    | mode == Repeats = repeatInput
                    | otherwise = typed
         wantedRound | mode == Overlap = chordOutput
+                    | mode == Overrides = overrideOutput
                     | mode == Caps = capsOutput
                     | mode == Repeats = repeatOutput
                     | baseline = map remap typed
