@@ -19,6 +19,7 @@
     - [General Purpose Buttons](#general-purpose-buttons)
     - [Tap buttons](#tap-buttons)
 - [Layers](#layers)
+    - [Tri-layer](#tri-layer)
     - [Operating on Layers](#operating-on-layers)
 
 <!-- markdown-toc end -->
@@ -710,6 +711,31 @@ just collections of keys.
     _    _    _              _              _    _    _    _
   )
   ```
+
+## Tri-layer
+
+`(deftri lower raise adjust)` activates the `adjust` layer whenever
+`lower` and `raise` are both active, in either order.
+
+```lisp
+(defsrc a s j)
+(deftri lower raise adjust)
+(deflayer base (layer-toggle lower) (layer-toggle raise) j)
+(deflayer lower  _ _ left)
+(deflayer raise  _ _ right)
+(deflayer adjust _ _ home)
+```
+
+Hold A and S together and press J for Home. Release S and J becomes
+Left. Release A instead and J becomes Right. A key already down keeps
+its original release action.
+
+The current base counts as active. A derived layer sits immediately above
+its higher prerequisite. Newer unrelated overlays keep their priority.
+Explicitly activating the target keeps it active after the rule stops
+matching. Rules may depend on other rules, in any declaration order.
+At the same dependency depth and insertion point, earlier rules win.
+Use distinct prerequisites and one rule per target. Cycles are invalid.
 
 ## Operating on Layers
 

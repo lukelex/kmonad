@@ -26,6 +26,7 @@ where
 
 import KMonad.Prelude
 import qualified KMonad.Model.Combo as Combo
+import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Output as O
 import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
@@ -88,6 +89,7 @@ data JoinError
   | NotAKeycode      DefButton
   | InvalidCombo Text
   | InvalidLeader Text
+  | InvalidTri Text
   | InvalidAlternate
   | InvalidAutoShift
   | InvalidOverride Text
@@ -97,6 +99,7 @@ instance Show JoinError where
   show e = case e of
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     InvalidLeader msg -> "Invalid leader: " <> T.unpack msg
+    InvalidTri msg -> "Invalid deftri: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
     InvalidOverride msg -> "Invalid defoverride: " <> T.unpack msg
@@ -239,6 +242,10 @@ joinConfig' = do
   let lys = extract _KDefLayer es
   let srcs = extract _KDefSrc es
   (km, fl, combos') <- joinKeymap srcs als lys
+  let triples = extract _KDefTri es
+  for_ triples $ \(a,b,c) -> for_ [a,b,c] $ \name ->
+    unless (S.member name (km^.L.maps)) $ throwError (MissingLayer name)
+  rules' <- either (throwError . InvalidTri) pure (Rules.compile triples)
   overrides <- case concat (extract _KDefOverride es) of
     [] -> pure Nothing
     rules -> do
@@ -260,6 +267,7 @@ joinConfig' = do
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
     , _needsLeader = any (usesButton isLeader) es
+    , _layerRules = rules'
     , _overridePlan = overrides
     }
 

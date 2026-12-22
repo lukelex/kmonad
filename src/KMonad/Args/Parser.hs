@@ -191,6 +191,7 @@ exprP = paren . choice $
   , sexpr "defsrc"    $ KDefSrc   <$> defsrcP
   , sexpr "deflayer"  $ KDefLayer <$> deflayerP
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
+  , sexpr "deftri"    $ KDefTri <$> word <*> word <*> word
   , sexpr "defhands"  $ KDefHands <$> paren (sexpr "left" (some keycodeP))
                                   <*> paren (sexpr "right" (some keycodeP))
   , sexpr "defcombo"  $ KDefCombo <$> numP <*> optarg'P "layer" word

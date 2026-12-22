@@ -22,6 +22,7 @@ import qualified KMonad.Model.Output as O
 import qualified KMonad.Model.Override as Override
 import KMonad.Model.Combo (Combos)
 import qualified KMonad.Model.LeaderSource as Leader
+import qualified KMonad.Model.LayerRules as Rules
 import qualified RIO.Vector.Boxed as V
 import KMonad.Model.BEnv
 import KMonad.Util
@@ -64,6 +65,7 @@ data AppCfg = AppCfg
   , _trackFlow :: Bool
   , _trackQuickTap :: Bool
   , _leaderEnabled :: Bool
+  , _layerRulesCfg :: Rules.Rules
   }
 makeClassy ''AppCfg
 

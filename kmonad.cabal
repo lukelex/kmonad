@@ -98,6 +98,7 @@ library
       KMonad.Model.Combo
       KMonad.Model.ComboSource
       KMonad.Model.Leader
+      KMonad.Model.LayerRules
       KMonad.Model.LeaderSource
       KMonad.Model.Dispatch
       KMonad.Model.EventSrc
@@ -244,6 +245,7 @@ test-suite spec
       KMonad.ButtonSpec
       KMonad.ComboSpec
       KMonad.LeaderSpec
+      KMonad.LayerRulesSpec
       KMonad.ChordalHoldSpec
       KMonad.FlowTapSpec
       KMonad.AutoShiftSpec

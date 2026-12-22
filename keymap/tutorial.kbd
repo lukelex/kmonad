@@ -1243,6 +1243,23 @@
   _    +"   +,   _    _    _    _    _    _    _    _    _
   _    _    _              _              _    _    _    _)
 
+#| --------------------------------------------------------------------------
+                         Optional: Tri-layer
+
+  Holding left Meta activates numbers; holding Compose activates symbols.
+  Hold both in either order and `deftri` adds the adjust layer. Now H, J,
+  K and L are arrows. Release Compose and J goes back to 4. Release left
+  Meta as well and J is a letter again.
+  -------------------------------------------------------------------------- |#
+
+(deftri numbers symbols adjust)
+(deflayer adjust
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    left down up   rght _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _              _              _    _    _    _)
+
 
 #| --------------------------------------------------------------------------
                         Optional: Command buttons

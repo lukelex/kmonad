@@ -57,6 +57,21 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Tri-layer
+
+Hold A or S to turn J into Left or Right. Hold both to get Home.
+
+```lisp
+(defsrc a s j)
+(deftri lower raise adjust)
+(deflayer base (layer-toggle lower) (layer-toggle raise) j)
+(deflayer lower  _ _ left)
+(deflayer raise  _ _ right)
+(deflayer adjust _ _ home)
+```
+
+See [Tri-layer](doc/quick-reference.md#tri-layer) for priorities and chaining.
+
 #### Leader Key
 
 Tap Space, then W and Q to type `:wq` followed by Enter, or tap Space

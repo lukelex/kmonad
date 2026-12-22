@@ -16,6 +16,7 @@ incoming events are mapped to
 module KMonad.Model.Keymap
   ( Keymap
   , mkKeymap
+  , mkKeymapWithRules
   , layerOp
   , lookupKey
   , topLayer
@@ -29,6 +30,7 @@ import KMonad.Model.Action hiding (layerOp)
 import KMonad.Model.Button
 import KMonad.Keyboard
 import KMonad.Model.BEnv
+import qualified KMonad.Model.LayerRules as Rules
 
 import qualified KMonad.Util.LayerStack as Ls
 import qualified RIO.HashMap as M
@@ -47,6 +49,8 @@ data Keymap = Keymap
   { _stack    :: IORef (LMap Button)
   , _baseL    :: IORef LayerTag
   , _bindings :: IORef (M.HashMap (LayerTag, Keycode) BEnv)
+  , _derived :: Rules.Rules
+  , _explicit :: IORef [LayerTag]
   }
 makeClassy ''Keymap
 
@@ -57,18 +61,15 @@ topLayer h = do
 
 -- | Create a 'Keymap' from a 'Keymap' of uninitialized 'Button's and a
 -- tag indicating which layer should start as the base.
-mkKeymap' :: MonadUnliftIO m
-  => LayerTag    -- ^ The initial base layer
-  -> LMap Button -- ^ The keymap of 'Button's
-  -> m Keymap
-mkKeymap' n m = do
+mkKeymap :: MonadUnliftIO m => LayerTag -> LMap Button -> ContT r m Keymap
+mkKeymap = mkKeymapWithRules Rules.none
+
+mkKeymapWithRules :: MonadUnliftIO m => Rules.Rules -> LayerTag -> LMap Button -> ContT r m Keymap
+mkKeymapWithRules rules n m = lift $ do
   -- Build the immutable lookup table before the first key arrives.
   initial <- evaluate m
-  Keymap <$> newIORef initial <*> newIORef n <*> newIORef M.empty
-
--- | Create a 'Keymap' but do so in the context of a 'ContT' monad to ease nesting.
-mkKeymap :: MonadUnliftIO m => LayerTag -> LMap Button -> ContT r m Keymap
-mkKeymap n = lift . mkKeymap' n
+  Keymap <$> newIORef (initial & Ls.stack %~ Rules.derive rules n)
+         <*> newIORef n <*> newIORef M.empty <*> pure rules <*> newIORef (initial^.Ls.stack)
 
 
 --------------------------------------------------------------------------------
@@ -107,18 +108,25 @@ layerOp :: (HasLogFunc e)
   -> RIO e ()     -- ^ The resulting action
 layerOp h operation = do
   layers <- readIORef (h^.stack)
-  case applyLayerOp operation layers of
+  direct <- readIORef (h^.explicit)
+  let refresh updated = do
+        base <- readIORef (h^.baseL)
+        writeIORef (h^.explicit) (updated^.Ls.stack)
+        writeIORef (h^.stack) $! updated & Ls.stack %~ Rules.derive (h^.derived) base
+      original = layers & Ls.stack .~ direct
+  case applyLayerOp operation original of
     Left (Ls.LayerNotOnStack n) ->
       debugReport h $ "WARNING: Tried popping layer that was not on stack " <> display n
     Left e -> throwIO e
     Right (Pushed n updated) -> do
-      writeIORef (h^.stack) updated
+      refresh updated
       debugReport h $ "Pushed layer to stack: " <> display n
     Right (Popped n updated) -> do
-      writeIORef (h^.stack) updated
+      refresh updated
       debugReport h $ "Popped layer from stack: " <> display n
     Right (SetBase n) -> do
       writeIORef (h^.baseL) n
+      refresh original
       debugReport h $ "Set base layer to: " <> display n
 
 

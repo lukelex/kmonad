@@ -132,7 +132,7 @@ spec = do
           sink <- mkKeySink (pure ()) pure $ \() e -> do
             modifyIORef' output (e:)
             when (e == mkRelease KeyZ) $ atomically $ putTMVar done ()
-          let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c) (_needsHistory c) (_overridePlan c) (_needsFlow c) (_needsQuickTap c) (_needsLeader c)
+          let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c) (_needsHistory c) (_overridePlan c) (_needsFlow c) (_needsQuickTap c) (_needsLeader c) (_layerRules c)
           race (runApp app) (atomically $ takeTMVar done)
         result `shouldBe` Just (Right ())
         reverse <$> readIORef output `shouldReturn`

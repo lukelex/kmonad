@@ -44,6 +44,7 @@ import KMonad.Prelude
 import KMonad.Model.Button
 import KMonad.Model.Combo (Combos)
 import qualified KMonad.Model.Override as Override
+import qualified KMonad.Model.LayerRules as Rules
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -144,6 +145,7 @@ data CfgToken = CfgToken
   , _needsFlow :: Bool
   , _needsQuickTap :: Bool
   , _needsLeader :: Bool
+  , _layerRules :: Rules.Rules
   }
 makeClassy ''CfgToken
 
@@ -243,6 +245,7 @@ data KExpr
   | KDefCombo Int (Maybe LayerTag) [([Keycode], DefButton)]
   | KDefOverride [Override.Rule]
   | KDefHands [Keycode] [Keycode]
+  | KDefTri LayerTag LayerTag LayerTag
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

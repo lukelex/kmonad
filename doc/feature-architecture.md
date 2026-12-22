@@ -343,6 +343,16 @@ Replay must produce the mapped X and K without triggering the J+K combo.
 The same chord outside Leader must produce Tab. The sink checks all eight
 transitions and the probe times the completing B press through Y.
 
+### Tri-layer regression benchmark
+
+```
+cabal bench typing --benchmark-options='tri-layer 100000 0 quiet +RTS -N1 -T'
+```
+
+Hold two overlays and measure B through Y on the derived layer. Release
+the first overlay while Home is down, then verify its release, the second
+overlay's mapping and the base mapping. Each round checks eight outputs.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates

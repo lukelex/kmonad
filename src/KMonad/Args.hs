@@ -53,6 +53,7 @@ loadConfig cmd = do
     , _trackFlow    = _needsFlow cgt
     , _trackQuickTap = _needsQuickTap cgt
     , _leaderEnabled = _needsLeader cgt
+    , _layerRulesCfg = _layerRules cgt
     }
 
 
