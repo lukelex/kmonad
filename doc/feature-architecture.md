@@ -332,7 +332,24 @@ B press through Y. Every 100 rounds the source waits for right Ctrl to
 go down before releasing I. The sink checks that Ctrl goes up before
 the late D tap and that ordinary chords never add a late tap.
 
+### Leader Key regression benchmark
+
+```
+cabal bench typing --benchmark-options='leader 100000 0 quiet +RTS -N1 -T'
+```
+
+Each round completes J, B while J is still down, then mismatches J, K.
+Replay must produce the mapped X and K without triggering the J+K combo.
+The same chord outside Leader must produce Tab. The sink checks all eight
+transitions and the probe times the completing B press through Y.
+
 ### Comparing revisions on Linux
+
+Build both revisions with the same `bench/Profile.hs`. GHC updates
+`allocated_bytes` at collection, so sample allocation after the forced
+collection at each window boundary. Timing and GC percentage stop before
+that collection. Older pre-collection samples can omit up to a nursery of
+allocations and are unsuitable for comparison with current results.
 
 Build `bench:typing` at both revisions with the same GHC, dependencies and
 optimization flags. Save each executable separately (`cabal list-bin
