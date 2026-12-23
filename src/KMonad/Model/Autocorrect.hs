@@ -10,6 +10,7 @@ import Prelude (repeat)
 import qualified RIO.Map as M
 import qualified RIO.Set as S
 import qualified RIO.Text as T
+import qualified RIO.Vector.Boxed as V
 
 data Command = Toggle | Undo | Reset
 data Trie = Trie !(Maybe [Keycode]) !(Map Keycode Trie)
@@ -23,8 +24,8 @@ data State = State
   , undo :: ![KeyEvent]
   }
 
-letters :: Map Char Keycode
-letters = M.fromList $ zip "qwertyuiopasdfghjklzxcvbnm"
+letters :: V.Vector Keycode
+letters = V.fromList . M.elems . M.fromList $ zip "qwertyuiopasdfghjklzxcvbnm"
   ([KeyQ .. KeyP] <> [KeyA .. KeyL] <> [KeyZ .. KeyM])
 
 filePairs :: Text -> Either Text [(Text,Text)]
@@ -46,9 +47,14 @@ compile stops pairs = do
   pure $ State trie (S.fromList stops) longest True (Just (0,[])) []
   where
     emptyTrie = Trie Nothing M.empty
-    encode text = case traverse (`M.lookup` letters) (unpack text) of
-      Just ks | not (null ks) && length ks <= 32 -> Right ks
-      _ -> Left "expected 1 to 32 lowercase ASCII letters per word"
+    encode text
+      | T.null text || T.length text > 32 = invalid
+      | otherwise = T.foldr step (Right []) text
+      where
+        invalid = Left "expected 1 to 32 lowercase ASCII letters per word"
+        step c rest = case letters V.!? (fromEnum c - fromEnum 'a') of
+          Nothing -> invalid
+          Just k -> (k:) <$> rest
     add root (a,b) = do
       source <- encode a
       target <- encode b
@@ -68,16 +74,19 @@ tap :: Keycode -> [KeyEvent]
 tap k = [mkPress k,mkRelease k]
 
 render :: [Letter] -> [KeyEvent]
-render [] = []
-render xs@((_,upper):_) =
-  let (chunk,rest) = span ((==upper) . snd) xs
-      events = concatMap (tap . fst) chunk
-      shifted = [mkPress KeyLeftShift] <> events <> [mkRelease KeyLeftShift]
-  in (if upper then shifted else events) <> render rest
+render = go False
+  where
+    go shifted [] = [mkRelease KeyLeftShift | shifted]
+    go shifted ((k,upper):rest) =
+      let events = mkPress k : mkRelease k : go upper rest
+      in if shifted == upper then events
+         else if upper then mkPress KeyLeftShift : events
+         else mkRelease KeyLeftShift : events
 
 edit :: [Letter] -> [Letter] -> [KeyEvent]
 edit (a:as) (b:bs) | a == b = edit as bs
-edit old new = concatMap (const (tap KeyBackspace)) old <> render new
+edit old new = foldr erase (render new) old
+  where erase _ rest = mkPress KeyBackspace : mkRelease KeyBackspace : rest
 
 command :: Command -> Bool -> State -> (State,[KeyEvent])
 command cmd idle s = case cmd of
@@ -99,7 +108,7 @@ press k upper idle s
         _ -> (clear,[])
   | k == KeyLeftShift || k == KeyRightShift = (s,[])
   | k == KeyBackspace = (s { buffer = buffer s >>= remove, undo = [] },[])
-  | k `elem` M.elems letters =
+  | isLetterKey k =
       let next = do
             (n,xs) <- buffer s
             guard (n < limit s)
@@ -121,3 +130,8 @@ press k upper idle s
           | not (or casing) -> Just (repeat False)
           | otherwise -> Nothing
       pure (old,zip replacement flags)
+
+-- The three contiguous US keyboard rows used by 'letters'.
+isLetterKey :: Keycode -> Bool
+isLetterKey k = (KeyQ <= k && k <= KeyP) || (KeyA <= k && k <= KeyL)
+             || (KeyZ <= k && k <= KeyM)
