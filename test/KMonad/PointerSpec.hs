@@ -81,6 +81,11 @@ spec = do
     run 0 ("(defsrc a s d k z) (deflayer base (one-shot-mod lsft) (mouse-scroll down) (mouse-button right) k z)")
       (concatMap tap [KeyA,KeyS,KeyD,KeyK]) [mkPress KeyLeftShift,mkPress KeyK,mkRelease KeyK,mkRelease KeyLeftShift]
       `shouldReturn` [P.Wheel 0 (-1),P.ButtonEvent P.Secondary Press,P.ButtonEvent P.Secondary Release]
+  it "resets autocorrect on mouse movement before a boundary" $
+    run 0 ("(defautocorrect \"teh\" \"the\") (defsrc t e h a spc z)" <>
+           "(deflayer base t e h (mouse-move right) spc z)")
+      (concatMap tap [KeyT,KeyE,KeyH,KeyA,KeySpace]) (concatMap tap [KeyT,KeyE,KeyH,KeySpace])
+      `shouldReturn` [P.Motion 3 0]
   it "releases combo buttons and supports nested tap macros" $
     run 0 ("(defsrc a s k z) (deflayer base a s (tap-macro (mouse-button middle) (mouse-scroll right)) z)" <>
            "(defcombo 500 (a s) (mouse-button left))")

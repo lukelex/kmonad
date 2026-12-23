@@ -25,6 +25,7 @@ instance MonadK Sim where
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected Caps Word"
   dynamicMacro _ = error "unexpected dynamic macro"
+  autocorrect _ = error "unexpected autocorrect"
   pointerAction _ _ = error "unexpected mouse action"
 
 instance MonadKIO Sim where

@@ -443,7 +443,7 @@ run args = do
           modifyIORef' count (+1)
         snk | mode == Mouse = (`withPointer` checkPointer) <$> keyboard
             | otherwise = keyboard
-        app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg) (_needsFlow cfg) (_needsQuickTap cfg) (_needsLeader cfg) (_layerRules cfg) (_needsOneShot cfg)
+        app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg) (_needsFlow cfg) (_needsQuickTap cfg) (_needsLeader cfg) (_layerRules cfg) (_needsOneShot cfg) (_corrections cfg)
     start <- liftIO getMonotonicTimeNSec
     total <- either (const (throwString "loop exited early")) pure =<<
       race (runApp app) (atomically $ takeTMVar done)

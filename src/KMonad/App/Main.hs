@@ -123,7 +123,9 @@ initAppEnv cfg = do
 
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
-  history <- if cfg^.trackOutput || cfg^.trackFlow then Just <$> newIORef O.emptyOutput else pure Nothing
+  history <- if cfg^.trackOutput || cfg^.trackFlow
+    then Just <$> newIORef (O.withCorrections (cfg^.autocorrectCfg) O.emptyOutput)
+    else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
   memory <- if cfg^.trackQuickTap then Just <$> newIORef Nothing else pure Nothing
   ohk <- Hs.mkHooks $ EventSrc (takeTMVar otv) (pure . either Just (const Nothing))

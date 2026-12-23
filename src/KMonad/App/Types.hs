@@ -19,6 +19,7 @@ import KMonad.Keyboard.IO
 import KMonad.Model.Action
 import KMonad.Model.Button
 import qualified KMonad.Model.Output as O
+import qualified KMonad.Model.Autocorrect as AC
 import qualified KMonad.Model.Pointer as P
 import qualified KMonad.Model.Override as Override
 import KMonad.Model.Combo (Combos)
@@ -68,6 +69,7 @@ data AppCfg = AppCfg
   , _leaderEnabled :: Bool
   , _layerRulesCfg :: Rules.Rules
   , _oneShotEnabled :: Bool
+  , _autocorrectCfg :: Maybe AC.State
   }
 makeClassy ''AppCfg
 
@@ -135,7 +137,10 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
-  pointerAction sw a = view outVar >>= atomically . flip putTMVar (Right (sw,a))
+  autocorrect = sendOutput . O.Correct
+  pointerAction sw a = do
+    view outputState >>= mapM_ (\ref -> modifyIORef' ref O.resetCorrections)
+    view outVar >>= atomically . flip putTMVar (Right (sw,a))
   dynamicMacro cmd = view outputState >>= \case
     Nothing -> throwString "Dynamic macros require output tracking"
     Just ref -> do

@@ -105,6 +105,7 @@ library
       KMonad.Model.Hooks
       KMonad.Model.Keymap
       KMonad.Model.Output
+      KMonad.Model.Autocorrect
       KMonad.Model.OneShot
       KMonad.Model.DynamicMacro
       KMonad.Model.Pointer
@@ -248,6 +249,7 @@ test-suite spec
       KMonad.LinuxEventSpec
       KMonad.PipelineSpec
       KMonad.OutputSpec
+      KMonad.AutocorrectSpec
       KMonad.OneShotSpec
       KMonad.DynamicMacroSpec
       KMonad.PointerSpec

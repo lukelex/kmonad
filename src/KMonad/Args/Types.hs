@@ -46,6 +46,7 @@ import KMonad.Model.Combo (Combos)
 import qualified KMonad.Model.Override as Override
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Pointer as P
+import qualified KMonad.Model.Autocorrect as AC
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -68,6 +69,8 @@ data DefButton
   | KMacroRecord Int
   | KMacroPlay Int Bool
   | KMacroStop
+  | KAutocorrectToggle
+  | KAutocorrectUndo
   | KMouseMove P.Direction Int
   | KMouseScroll P.Direction
   | KMouseButton P.Button
@@ -158,6 +161,7 @@ data CfgToken = CfgToken
   , _needsLeader :: Bool
   , _layerRules :: Rules.Rules
   , _needsOneShot :: Bool
+  , _corrections :: Maybe AC.State
   }
 makeClassy ''CfgToken
 
@@ -258,6 +262,7 @@ data KExpr
   | KDefOverride [Override.Rule]
   | KDefHands [Keycode] [Keycode]
   | KDefTri LayerTag LayerTag LayerTag
+  | KDefAutocorrect (Maybe Text) [Keycode] [(Text,Text)]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

@@ -57,6 +57,19 @@ If `j` and `k` are in your `defsrc`, add this top-level block:
 Either order works. Press the second key within 40 ms while holding the first.
 See [Combos](doc/quick-reference.md#combos) for overlapping chords and layer-specific actions.
 
+#### Autocorrect
+
+On a US QWERTY layout, type `teh` then Space to get `the `. Tap F8
+immediately to undo the correction. F9 toggles autocorrect.
+
+```lisp
+(defautocorrect "teh" "the" "recieve" "receive")
+(defsrc t e h r c i v spc f8 f9)
+(deflayer base t e h r c i v spc (autocorrect-undo) (autocorrect-toggle))
+```
+
+See [Autocorrect](doc/quick-reference.md#autocorrect) for dictionaries and limitations.
+
 #### Mouse keys
 
 Use H/J/K/L to move, U/I to scroll, and Space to click or drag.

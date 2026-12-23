@@ -29,6 +29,7 @@ import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Output as O
 import qualified KMonad.Model.DynamicMacro as Macro
+import qualified KMonad.Model.Autocorrect as AC
 import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
@@ -94,6 +95,7 @@ data JoinError
   | InvalidCombo Text
   | InvalidLeader Text
   | InvalidTri Text
+  | InvalidAutocorrect Text
   | InvalidAlternate
   | InvalidAutoShift
   | InvalidOneShotMod
@@ -105,6 +107,7 @@ instance Show JoinError where
     InvalidCombo msg -> "Invalid defcombo: " <> T.unpack msg
     InvalidLeader msg -> "Invalid leader: " <> T.unpack msg
     InvalidTri msg -> "Invalid deftri: " <> T.unpack msg
+    InvalidAutocorrect msg -> "Invalid defautocorrect: " <> T.unpack msg
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
     InvalidOneShotMod -> "one-shot-mod requires a modifier key"
@@ -207,9 +210,14 @@ runJ j = runReader (runExceptT $ unJ j)
 -- NOTE: We start joinConfig with the default JCfg, but joinConfig might locally
 -- override settings by things it reads from the config itself.
 joinConfigIO :: HasLogFunc e => [KExpr] -> RIO e CfgToken
-joinConfigIO es = case defJCfg es >>= runJ joinConfig of
-  Left  e -> throwM e
-  Right c -> pure c
+joinConfigIO es = do
+  expanded <- forM es $ \case
+    KDefAutocorrect (Just path) stops pairs -> do
+      text <- readFileUtf8 (unpack path)
+      entries <- either (throwM . InvalidAutocorrect) pure (AC.filePairs text)
+      pure (KDefAutocorrect Nothing stops (entries <> pairs))
+    expr -> pure expr
+  either throwM pure (defJCfg expanded >>= runJ joinConfig)
 
 -- | Extract anything matching a particular prism from a list
 extract :: Prism' a b -> [a] -> [b]
@@ -259,6 +267,14 @@ joinConfig' = do
   for_ triples $ \(a,b,c) -> for_ [a,b,c] $ \name ->
     unless (S.member name (km^.L.maps)) $ throwError (MissingLayer name)
   rules' <- either (throwError . InvalidTri) pure (Rules.compile triples)
+  let control KAutocorrectToggle = True
+      control KAutocorrectUndo = True
+      control _ = False
+  corrections <- case extract _KDefAutocorrect es of
+    [] | any (usesButton control) es -> throwError (InvalidAutocorrect "missing dictionary")
+       | otherwise -> pure Nothing
+    [(_,stops,pairs)] -> Just <$> either (throwError . InvalidAutocorrect) pure (AC.compile stops pairs)
+    _ -> throwError (DuplicateBlock "defautocorrect")
   -- One-shots share the override resolver's modifier/release ownership
   -- even when no replacement rules are configured.
   let shots = any (usesButton isOneShot) es
@@ -279,7 +295,8 @@ joinConfig' = do
     , _allow = al
     , _ksd   = ksd
     , _combos = combos'
-    , _needsHistory = any (usesButton needsState) es
+    , _needsHistory = isJust corrections || any (usesButton needsState) es
+    , _corrections = corrections
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
     , _needsLeader = any (usesButton isLeader) es
@@ -504,6 +521,8 @@ joinButton ns als =
     KMacroRecord n -> ret $ onPress (dynamicMacro (Macro.Record n))
     KMacroPlay n timed -> ret $ onPress (dynamicMacro (Macro.Play n timed))
     KMacroStop -> ret $ onPress (dynamicMacro Macro.Stop)
+    KAutocorrectToggle -> ret $ onPress (autocorrect AC.Toggle)
+    KAutocorrectUndo -> ret $ onPress (autocorrect AC.Undo)
     KMouseMove dir speed -> ret $ mouse (P.Move dir speed)
     KMouseScroll dir -> ret $ mouse (P.Scroll dir)
     KMouseButton b -> ret $ mouse (P.Click b)

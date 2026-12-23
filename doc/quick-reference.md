@@ -16,6 +16,7 @@
 - [One-shots](#one-shots)
 - [Dynamic macros](#dynamic-macros)
 - [Mouse keys](#mouse-keys)
+- [Autocorrect](#autocorrect)
 - [Key Overrides](#key-overrides)
 - [Buttons](#buttons)
     - [Modded Buttons](#modded-buttons)
@@ -174,6 +175,46 @@ when there is no pending match.
   named layer is on top at the first press, including the active base layer.
 - Two rules with identical members cannot apply in the same layer. Different
   layers may use the same chord. Only physical input starts a combo.
+
+# Autocorrect
+
+`defautocorrect` enables exact whole-word correction on US QWERTY.
+Type `teh` followed by Space, comma or period in this example:
+
+```lisp
+(defautocorrect :boundaries (spc , .)
+  "teh" "the"
+  "adn" "and")
+(defsrc t e h a d n spc , . f8 f9)
+(deflayer base t e h a d n spc , . (autocorrect-undo) (autocorrect-toggle))
+```
+
+`autocorrect-undo` restores the previous spelling and delimiter immediately
+after a correction. `autocorrect-toggle` switches correction off or on and
+clears the current word. Both buttons require a dictionary.
+
+Use a single block. The default boundary is Space. You can select Space,
+comma, period and semicolon. To read a UTF-8 file relative to your `.kbd`,
+put `:file "words.txt"` before `:boundaries` or any inline pairs. For example,
+`(defautocorrect :file "words.txt" "teh" "the")` adds one inline entry to:
+
+```text
+# words.txt
+adn and
+recieve receive
+```
+
+Use two lowercase ASCII words per line, each 1–32 letters. The combined
+dictionary can contain up to 10,000 distinct source words. Corrections
+preserve lowercase, title case and uppercase. Mixed case and words longer
+than the longest entry are skipped. Release held keys before the delimiter.
+Keyboard shortcuts, raw output, Repeat, macro playback and mouse buttons
+interrupt matching. The replacement cannot trigger another correction.
+
+KMonad sends Backspace and replacement keystrokes. It cannot see application
+text, password fields, external cursor changes, Caps Lock or the OS layout.
+Disable correction in sensitive fields, terminals and applications where
+Backspace has a different meaning.
 
 # Mouse keys
 

@@ -1117,9 +1117,17 @@
   mvr (mouse-move right :speed 2)
   msc (mouse-scroll down))
 
+;; On the qwerty base type teh then Space for "the ". In multi-overlay,
+;; 8 (`autocorrect-undo`) restores the typo and 9 (`autocorrect-toggle`)
+;; disables or re-enables correction. Use US QWERTY with Caps Lock off.
+(defautocorrect "teh" "the" "adn" "and")
+(defalias
+  acundo (autocorrect-undo)
+  actog (autocorrect-toggle))
+
 ;; Some of the buttons used here are defined in the next section
 (deflayer multi-overlay
-  @mt  _    _    _    _    _    _    _    _    _    _    _    @rem _
+  @mt  _    _    _    _    _    _    _    @acundo @actog _    _    @rem _
   _    @osh @onu @ocl @rec1 @stop1 @play1 _ _  _    _    _    _    _
   @thn @act _    @dalt @af _    @qh  _    @rk  @seqs _   _    _
   @xtn @thp _    @mcl @mvr @msc _    _    _    _    _    @xth

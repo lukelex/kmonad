@@ -2,10 +2,11 @@
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
-  , recordTyping, recentTyping, modifierDown, macro, awaiting ) where
+  , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
 import KMonad.Keyboard
 import qualified KMonad.Model.DynamicMacro as D
+import qualified KMonad.Model.Autocorrect as AC
 import KMonad.Prelude
 import qualified RIO.Map as M
 import qualified RIO.Set as S
@@ -19,6 +20,7 @@ data Intent
   | Begin KeyEvent Repeat
   | End KeyEvent
   | CapsWord Word64
+  | Correct AC.Command
 
 data WordMode = WordMode !Word64 !Word64 -- idle interval and last activation (ms)
 
@@ -34,10 +36,20 @@ data Output = Output
   , shifted :: !(Set Keycode)
   , lastTyping :: !(Maybe Word64)
   , deck :: !D.Deck
+  , corrections :: !(Maybe AC.State)
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing
+
+withCorrections :: Maybe AC.State -> Output -> Output
+withCorrections plan s = s { corrections = plan }
+
+resetCorrections :: Output -> Output
+resetCorrections s = case corrections s of
+  Nothing -> s
+  Just ac -> let (next,_) = AC.command AC.Reset False ac
+             in next `seq` s { corrections = Just next }
 
 modifier :: Keycode -> Bool
 modifier k = k `elem` [KeyLeftCtrl,KeyRightCtrl,KeyLeftShift,KeyRightShift,
@@ -125,9 +137,34 @@ releaseClaims keys state =
 resolve :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
 resolve now intent state
   | D.recording (deck state) =
-      let (next,events) = resolveStroke now intent state
+      let (next,events) = corrected now intent state
       in (next { deck = foldl' (D.capture now) (deck state) events },events)
-  | otherwise = resolveStroke now intent state
+  | otherwise = corrected now intent state
+
+corrected :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
+corrected now intent state = case corrections state of
+  Nothing -> resolved
+  Just ac -> case intent of
+    Correct cmd -> apply (AC.command cmd (null (held state) && null (claims state)) ac)
+    Raw _ -> reset
+    Begin{} -> reset
+    End{} -> reset
+    Stroke e | isPress e ->
+      let k = e^.keycode
+          idle = held next == S.singleton k && null (claims next)
+          upper = any (down next) [KeyLeftShift,KeyRightShift]
+      in if not (shortcutsUp next) || down state k || M.member k (claims next)
+         then reset
+         else apply (AC.press k upper idle ac)
+    _ -> resolved
+  where
+    resolved@(next,events) = resolveStroke now intent state
+    reset = (resetCorrections next,events)
+    apply (updated,edit) =
+      -- Caps Word may lift Shift before the delimiter. Keep that release
+      -- ahead of any edit and leave the real delimiter's release untouched.
+      let (before,after) = span isRelease events
+      in updated `seq` (next { corrections = Just updated },before <> edit <> after)
 
 -- Playback shares claims with Repeat and Caps Word, without changing
 -- physical ownership, replacing history or recursively recording.
@@ -143,13 +180,14 @@ macro cmd state =
             let (s',out) = releaseClaims [e^.keycode] s
             in (s',out <> rev)
       (result,backwards) = foldl' step (state,[]) events
-  in (result { deck = next },reverse backwards,timer)
+  in (resetCorrections result { deck = next },reverse backwards,timer)
 
 awaiting :: D.Command -> Output -> Bool
 awaiting token = D.awaiting token . deck
 
 resolveStroke :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
 resolveStroke now intent state = case intent of
+  Correct _ -> (state,[])
   CapsWord ms -> setShifted S.empty state { wordMode = case current of
     Nothing -> Just (WordMode ms now)
     Just _ -> Nothing }

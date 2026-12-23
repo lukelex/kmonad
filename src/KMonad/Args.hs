@@ -19,6 +19,7 @@ import KMonad.Args.Cmd
 import KMonad.Args.Joiner
 import KMonad.Args.Parser
 import KMonad.Args.Types
+import qualified RIO.FilePath as Path
 
 --------------------------------------------------------------------------------
 --
@@ -28,7 +29,11 @@ loadConfig :: HasLogFunc e => Cmd -> RIO e AppCfg
 loadConfig cmd = do
 
   tks <- loadTokens (cmd^.cfgFile)      -- This can throw a ParseError
-  cgt <- joinConfigIO (joinCLI cmd tks) -- This can throw a JoinError
+  let relative (KDefAutocorrect (Just name) stops entries) =
+        let path = Path.takeDirectory (cmd^.cfgFile) Path.</> unpack name
+        in KDefAutocorrect (Just (pack path)) stops entries
+      relative expr = expr
+  cgt <- joinConfigIO (joinCLI cmd (map relative tks)) -- This can throw a JoinError
 
   -- Try loading the sink and src
   lf  <- view logFuncL
@@ -55,6 +60,7 @@ loadConfig cmd = do
     , _leaderEnabled = _needsLeader cgt
     , _layerRulesCfg = _layerRules cgt
     , _oneShotEnabled = _needsOneShot cgt
+    , _autocorrectCfg = _corrections cgt
     }
 
 

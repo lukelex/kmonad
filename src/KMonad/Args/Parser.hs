@@ -193,6 +193,9 @@ exprP = paren . choice $
   , sexpr "deflayer"  $ KDefLayer <$> deflayerP
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
   , sexpr "deftri"    $ KDefTri <$> word <*> word <*> word
+  , sexpr "defautocorrect" $ KDefAutocorrect <$> optarg'P "file" textP
+      <*> (fromMaybe [KeySpace] <$> optarg'P "boundaries" (paren (some keycodeP)))
+      <*> many ((,) <$> textP <*> textP)
   , sexpr "defhands"  $ KDefHands <$> paren (sexpr "left" (some keycodeP))
                                   <*> paren (sexpr "right" (some keycodeP))
   , sexpr "defcombo"  $ KDefCombo <$> numP <*> optarg'P "layer" word
@@ -344,6 +347,8 @@ keywordButtons =
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)
   , (,) "macro-stop"               $ pure KMacroStop
+  , (,) "autocorrect-toggle"        $ pure KAutocorrectToggle
+  , (,) "autocorrect-undo"          $ pure KAutocorrectUndo
   , (,) "mouse-move"               $ KMouseMove <$> direction <*> (fromMaybe 3 <$> optarg'P "speed" speed)
   , (,) "mouse-scroll"             $ KMouseScroll <$> direction
   , (,) "mouse-button"             $ KMouseButton <$> choice
