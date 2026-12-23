@@ -56,13 +56,16 @@ modifier k = k `elem` [KeyLeftCtrl,KeyRightCtrl,KeyLeftShift,KeyRightShift,
                        KeyLeftAlt,KeyRightAlt,KeyLeftMeta,KeyRightMeta]
 
 opposite :: Map Keycode Keycode -> [Keycode] -> Keycode -> Maybe Keycode
-opposite custom mods k = M.lookup k custom <|> L.lookup k defaults
+opposite custom mods k = M.lookup k custom <|> fallback
   where
-    ctrl = any (`elem` mods) [KeyLeftCtrl,KeyRightCtrl]
+    fallback
+      | k == KeyZ && ctrl = Just KeyY
+      | k == KeyY && ctrl = Just KeyZ
+      | otherwise = L.lookup k defaults
+    ctrl = KeyLeftCtrl `elem` mods || KeyRightCtrl `elem` mods
     pairs = [(KeyLeft,KeyRight),(KeyUp,KeyDown),(KeyHome,KeyEnd),
              (KeyPageUp,KeyPageDown),(KeyBackspace,KeyDelete),
              (KeyBack,KeyForward),(KeyPreviousSong,KeyNextSong)]
-            <> if ctrl then [(KeyZ,KeyY)] else []
     defaults = concatMap (\(a,b) -> [(a,b),(b,a)]) pairs
 
 -- Idle expiry is checked on demand. Neither a timer nor an idle callback

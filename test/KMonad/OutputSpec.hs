@@ -77,6 +77,13 @@ spec = do
   it "does nothing for unknown opposites and honors explicit mappings" $
     events (normal KeyX <> alt <> [Begin b (Alternate (M.singleton KeyX KeyQ)),End b])
       `shouldBe` tap KeyX <> tap KeyQ
+  it "repeats default pairs in both directions and reserves Z/Y for Ctrl" $ do
+    forM_ [(KeyLeft,KeyRight),(KeyUp,KeyDown),(KeyHome,KeyEnd),
+           (KeyPageUp,KeyPageDown),(KeyBackspace,KeyDelete),(KeyBack,KeyForward),
+           (KeyPreviousSong,KeyNextSong)] $ \(x,y) ->
+      events (normal x <> alt <> normal y <> alt) `shouldBe` concatMap tap [x,y,y,x]
+    events (normal KeyZ <> alt <> normal KeyY <> alt) `shouldBe` tap KeyZ <> tap KeyY
+    events (map Stroke (shortcut KeyY) <> alt) `shouldBe` shortcut KeyY <> shortcut KeyZ
   it "keeps live modifier ownership across a repeat" $
     events (map Stroke (shortcut KeyZ) <> [Begin a Same,Stroke (mkPress ctrl),End a,Stroke (mkRelease ctrl)])
       `shouldBe` shortcut KeyZ <> shortcut KeyZ
