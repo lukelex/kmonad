@@ -5,7 +5,6 @@ module KMonad.Model.Combo
 
 import KMonad.Keyboard
 import KMonad.Prelude
-import qualified RIO.List as L
 import qualified RIO.Map as M
 import qualified RIO.Set as S
 
@@ -61,13 +60,15 @@ selectPlan plan c = c { byMember = byMember plan, term = term plan }
 settle :: Combos a -> Pending a -> (Combos a, [Accepted a])
 settle c p =
     let cleared = c { pending = Nothing }
-        keys = reverse (presses p)
+        keys = presses p
         replay = map (\(t,k) -> Physical t (mkPress k))
     in case complete p of
-      Nothing -> (cleared, replay keys)
+      Nothing -> (cleared, replay (reverse keys))
       Just (t,r@(ks,a)) ->
         let claims = S.foldr (\k -> M.insert k (Just r)) (owned c) ks
-        in (cleared { owned = claims }, Chord t Press a : replay (drop (S.size ks) keys))
+            -- Only newer presses following the completed prefix need replay.
+            extra = take (length keys - S.size ks) keys
+        in (cleared { owned = claims }, Chord t Press a : replay (reverse extra))
 
 advance :: Word64 -> Maybe KeyEvent -> Combos a -> (Combos a, [Accepted a])
 advance now input c
@@ -76,25 +77,33 @@ advance now input c
   | Just e <- input =
     let k = e^.keycode
         pass = (c,[Physical now e])
-        extend p rs =
+        extend p =
           let ps = (now,k) : presses p
-              (exact,longer) = L.partition ((== length ps) . S.size . fst) rs
-              best = maybe (complete p) (Just . (now,)) (listToMaybe exact)
+              count = length ps
+              select r@(members,_) rest
+                | not (S.member k members) = rest
+                | S.size members == count = (Just r, snd rest)
+                | otherwise = (fst rest, r : snd rest)
+              (exact,longer) = foldr select (Nothing,[]) (candidates p)
+              best = maybe (complete p) (Just . (now,)) exact
               next = Pending (expires p) ps longer best
-          in if null longer then settle c next else (c { pending = Just next },[])
+          in case longer of
+            [] | isNothing exact -> flush p
+               | otherwise -> settle c next
+            _ -> (c { pending = Just next },[])
     in case (e^.switch, pending c) of
       (Press, Nothing) -> case M.lookup k (byMember c) of
         Nothing -> pass
-        Just rs -> extend (Pending (now + term c) [] [] Nothing) rs
-      (Press, Just p) -> case filter (S.member k . fst) (candidates p) of
-        [] -> flush p
-        rs -> extend p rs
+        -- Every compiled rule needs at least two keys, so all candidates
+        -- survive the first press and none can already be complete.
+        Just rs -> (c { pending = Just (Pending (now + term c) [(now,k)] rs Nothing) },[])
+      (Press, Just p) -> extend p
       (Release, Just p) -> flush p
       (Release, Nothing) -> case M.lookup k (owned c) of
         Nothing -> pass
         Just Nothing -> (c { owned = M.delete k (owned c) },[])
         Just (Just (ks,a)) ->
-          let rest = S.foldr (\key -> M.insert key Nothing) (owned c) ks
+          let rest = S.foldr (\key m -> if key == k then m else M.insert key Nothing m) (owned c) ks
           in (c { owned = M.delete k rest }, [Chord now Release a])
   where
     flush p = let (next,batch) = settle c p

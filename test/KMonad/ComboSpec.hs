@@ -121,6 +121,13 @@ spec = do
     releaseFor e `shouldBe` comboEvent Release KeyJ 1
     releaseFor e `shouldNotBe` mkRelease KeyJ
     releaseFor e `shouldNotBe` comboEvent Release KeyJ 2
+  it "replays only the unmatched suffix in press order after a shorter chord wins" $ do
+    let plan = either (error . unpack) id $ compile 30
+          [([KeyJ,KeyK],KeyEsc),([KeyJ,KeyK,KeyL,KeyM,KeyN],KeyTab)]
+        step s (t,e) = fst (advance t e s)
+        partial = foldl' step plan [down 1 KeyJ,down 2 KeyK,down 3 KeyL,down 4 KeyM]
+    snd (advance 31 Nothing partial) `shouldBe`
+      [Chord 2 Press KeyEsc,Physical 3 (mkPress KeyL),Physical 4 (mkPress KeyM)]
   it "chooses the longer unordered chord and releases exactly once" $
     replay [down 1 KeyK,down 5 KeyJ,down 30 KeyL,up 40 KeyJ,up 41 KeyL,up 42 KeyK]
       `shouldBe` [Chord 30 Press KeyTab,Chord 40 Release KeyTab]
