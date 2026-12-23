@@ -395,6 +395,16 @@ The virtual sink checks four pointer events and two keyboard events. The
 workload exercises rapid timer setup and release; held movement and wheel
 cadence are checked separately in `PointerSpec`.
 
+### Autocorrect regression benchmark
+
+```
+cabal bench typing --benchmark-options='autocorrect 100000 0 quiet +RTS -N1 -T'
+```
+
+Compile 10,000 entries before timing. Each round corrects `teh` at Space
+and checks a miss on the following word. The sink verifies 20 transitions,
+including the minimal edit, and measures B → Y after the correction.
+
 ### Comparing revisions on Linux
 
 Build both revisions with the same `bench/Profile.hs`. GHC updates

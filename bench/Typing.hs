@@ -283,7 +283,21 @@ mouseConfig = unlines
   , "(deflayer base (mouse-button left) (mouse-move right) (mouse-scroll down) y)"
   ]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic | Mouse deriving Eq
+correctionConfig :: Text
+correctionConfig = unlines $
+  [ "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\")"
+  , " fallthrough true key-seq-delay 0)"
+  , "(defsrc t e h spc b)"
+  , "(deflayer base t e h spc y)"
+  , "(defautocorrect \"teh\" \"the\""
+  ] <> take 9999 ["\"x" <> pack [a,b,c] <> "\" \"word\"" |
+                    a <- ['a'..'z'], b <- ['a'..'z'], c <- ['a'..'z']] <> [")"]
+
+correctionInput, correctionOutput :: [KeyEvent]
+correctionInput = concatMap tap [KeyT,KeyE,KeyH,KeySpace,KeyB,KeySpace]
+correctionOutput = concatMap tap [KeyT,KeyE,KeyH,KeyBackspace,KeyBackspace,KeyH,KeyE,KeySpace,KeyY,KeySpace]
+
+data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic | Mouse | Correction deriving Eq
 
 main :: IO ()
 main = do
@@ -319,12 +333,13 @@ run args = do
         "one-shot" -> pure (k, x, m, Shots)
         "dynamic-macro" -> pure (k, x, m, Dynamic)
         "mouse" -> pure (k, x, m, Mouse)
+        "autocorrect" -> pure (k, x, m, Correction)
         "retro-tap" | k `mod` 100 == 0 -> pure (k, x, m, Retro)
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift, retro-tap and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|mouse|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic,Mouse]
+    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|mouse|autocorrect|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic,Mouse,Correction]
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
@@ -334,6 +349,7 @@ run args = do
              | mode == Shots = shotConfig
              | mode == Dynamic = dynamicConfig
              | mode == Mouse = mouseConfig
+             | mode == Correction = correctionConfig
              | mode == Lock = lockConfig
              | mode == Tri = triConfig
              | mode == Leader = leaderConfig
@@ -377,6 +393,7 @@ run args = do
                    | mode == Shots = shotInput
                    | mode == Dynamic = dynamicInput
                    | mode == Mouse = chord KeyA KeyS <> tap KeyD <> tap KeyB
+                   | mode == Correction = correctionInput
                    | mode == Lock = lockInput
                    | mode == Tri = triInput
                    | mode == Leader = leaderInput
@@ -393,6 +410,7 @@ run args = do
                     | mode == Shots = shotOutput
                     | mode == Dynamic = dynamicOutput
                     | mode == Mouse = tap KeyY
+                    | mode == Correction = correctionOutput
                     | mode == Lock = lockOutput
                     | mode == Tri = triOutput
                     | mode == Leader = leaderOutput
