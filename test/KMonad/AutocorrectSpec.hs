@@ -46,6 +46,22 @@ spec = do
     invalid [KeySpace] [("a","b"),("a","c")] "duplicate word: a"
   it "corrects only at a delimiter and never recursively expands a replacement" $
     run base (typed <> typo) (fixed <> typo)
+  it "recognizes all 26 letters and preserves title case for a one-letter source" $ do
+    let alphabet = zip "qwertyuiopasdfghjklzxcvbnm"
+          ([KeyQ .. KeyP] <> [KeyA .. KeyL] <> [KeyZ .. KeyM])
+        pairs = [(pack [c],"ab") | (c,_) <- alphabet]
+        initial = either (error . unpack) id (AC.compile [KeySpace] pairs)
+        correct k = AC.press KeySpace False True (fst (AC.press k True True initial))
+    forM_ [minBound .. maxBound] $ \k -> do
+      let (next,out) = correct k
+      if k == KeyA then do
+        out `shouldBe` tap KeyB
+        snd (AC.command AC.Undo True next) `shouldBe` erase <> space
+      else if k `elem` map snd alphabet then do
+        out `shouldBe` tap KeyBackspace <> shift (tap KeyA) <> tap KeyB
+        snd (AC.command AC.Undo True next) `shouldBe`
+          keys (replicate 3 KeyBackspace) <> shift (tap k) <> space
+      else out `shouldBe` []
   it "never treats a suffix of a longer word as a match" $ property $ \flags ->
     let prefix = keys (KeyX : [if b then KeyX else KeyT | b <- flags])
     in run base (prefix <> typed <> typed) (prefix <> typed <> fixed)

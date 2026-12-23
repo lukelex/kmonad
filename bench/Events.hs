@@ -2,7 +2,9 @@
 -- Run each workload separately, e.g. cabal bench events --benchmark-options='hooks +RTS -s'
 module Main where
 
-import KMonad.Keyboard
+import KMonad.Keyboard hiding (stamp)
+import qualified KMonad.Model.Autocorrect as AC
+import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Gesture as G
 import Data.Time.Clock.System (SystemTime(..))
 import Foreign.Marshal.Alloc (alloca)
@@ -55,6 +57,12 @@ instance Action.MonadKIO Probe where
 
 instance Action.MonadK Probe where
   myBinding = pure KeyA
+  startLeader _ = error "unexpected leader"
+  repeatStroke _ _ = error "unexpected repeat"
+  toggleCapsWord _ = error "unexpected caps word"
+  dynamicMacro _ = error "unexpected macro command"
+  autocorrect _ = error "unexpected autocorrect"
+  pointerAction _ _ = error "unexpected pointer action"
 
 main :: IO ()
 main = do
@@ -62,6 +70,34 @@ main = do
   runRIO (mempty :: LogFunc) $ flip runContT pure $ do
     let run name action = when (null args || name `elem` args) $
           lift $ replicateM_ 500000 action
+    let dictionary = take 10000 [("x" <> pack [a,b,c],"word") |
+                       a <- ['a'..'z'], b <- ['a'..'z'], c <- ['a'..'z']]
+        compileDict = either (error . unpack) id . AC.compile [KeySpace]
+    when (null args || "dictionary" `elem` args) $ lift $ do
+      pairs <- newIORef dictionary
+      replicateM_ 10 $ readIORef pairs >>= evaluate . compileDict
+    ac <- newIORef (compileDict [("teh","the")])
+    let correct name word expected undo = run name $ do
+          initial <- readIORef ac
+          let typed = foldl' (\s k -> fst (AC.press k False True s)) initial word
+              (next,out) = AC.press KeySpace False True typed
+          unless (out == expected && snd (AC.command AC.Undo True next) == undo) $
+            throwString "incorrect edit or undo"
+        taps = concatMap (\k -> [mkPress k,mkRelease k])
+    correct "edit" [KeyT,KeyE,KeyH] (taps [KeyBackspace,KeyBackspace,KeyH,KeyE])
+      (taps [KeyBackspace,KeyBackspace,KeyBackspace,KeyE,KeyH,KeySpace])
+    correct "miss" [KeyT,KeyH,KeyE] [] []
+    combos <- newIORef $ either (error . unpack) id $ Combo.compile 30
+      [([KeyJ,KeyK],KeyEsc),([KeyJ,KeyK,KeyL],KeyTab)]
+    let chord name keys expected = run name $ do
+          initial <- readIORef combos
+          let go _ [] = []
+              go s ((t,e):es) = let (next,out) = Combo.advance t (Just e) s in out <> go next es
+          unless (go initial (zip [1..] keys) == expected) $ throwString "incorrect combo"
+    chord "chord" (map mkPress [KeyJ,KeyK,KeyL] <> map mkRelease [KeyK,KeyL,KeyJ])
+      [Combo.Chord 3 Press KeyTab, Combo.Chord 4 Release KeyTab]
+    chord "prefix" [mkPress KeyJ,mkRelease KeyJ]
+      [Combo.Physical 1 (mkPress KeyJ),Combo.Physical 2 (mkRelease KeyJ)]
     -- Keep tokenization and device acquisition out of the join benchmarks.
     let codes = take 48 [Key1 ..]
         rows = map tshow [1 .. 100 :: Int]
