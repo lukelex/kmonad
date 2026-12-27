@@ -42,7 +42,7 @@ spec = do
   it "uses normal hold behavior for neutral keys" $
     run base (nested KeyA KeySpace) (nested KeyLeftCtrl KeySpace)
   it "does not consider two unassigned positions to be on the same hand" $
-    run ("(defhands (left s) (right j)) (defsrc a f z) (deflayer base (chordal-hold 500 a lctl) f z)")
+    run "(defhands (left s) (right j)) (defsrc a f z) (deflayer base (chordal-hold 500 a lctl) f z)"
       (nested KeyA KeyF) (nested KeyLeftCtrl KeyF)
   it "uses physical positions across layer changes, remaps and aliases" $
     run (hands <> "(defsrc a s j k z) (defalias act (chordal-hold 500 j lctl)) " <>

@@ -176,9 +176,11 @@ scheduleTimeout queue tag micros
 -- One transactional read on the common path where no timer is ready.
 tryTimeout :: TVar (Seq.Seq Unique) -> STM (Maybe Unique)
 {-# INLINE tryTimeout #-}
-tryTimeout queue = Seq.viewl <$> readTVar queue >>= \case
-  Seq.EmptyL -> pure Nothing
-  tag Seq.:< rest -> writeTVar queue rest $> Just tag
+tryTimeout queue = do
+  entries <- readTVar queue
+  case Seq.viewl entries of
+    Seq.EmptyL -> pure Nothing
+    tag Seq.:< rest -> writeTVar queue rest $> Just tag
 
 -- | Claim the hook atomically so only one consumer can run it.
 takeHook :: TVar Store -> Unique -> STM (Maybe Entry)

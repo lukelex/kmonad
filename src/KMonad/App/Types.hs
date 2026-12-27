@@ -139,7 +139,7 @@ instance MonadK (RIO KEnv) where
   toggleCapsWord = sendOutput . O.CapsWord
   autocorrect = sendOutput . O.Correct
   pointerAction sw a = do
-    view outputState >>= mapM_ (\ref -> modifyIORef' ref O.resetCorrections)
+    view outputState >>= mapM_ (`modifyIORef'` O.resetCorrections)
     view outVar >>= atomically . flip putTMVar (Right (sw,a))
   dynamicMacro cmd = view outputState >>= \case
     Nothing -> throwString "Dynamic macros require output tracking"
@@ -161,13 +161,13 @@ instance MonadK (RIO KEnv) where
                   else schedule (fromIntegral ((deadline - now + 999999) `div` 1000000))
               pure NoCatch
         schedule (fromIntegral ms)
-  boundStroke e = routeStroke False (bindingEvent Press) e
+  boundStroke = routeStroke False (bindingEvent Press)
   startLeader plan = view leaderGate >>= \case
     Nothing -> throwString "Leader requires input recognition"
     Just gate -> do
       env <- ask
       liftIO $ Leader.activate gate plan $ \a t ->
-        runRIO (env & pressTime .~ Just t & previousTap .~ Nothing) (runAction a)
+        runRIO (env & pressTime ?~ t & previousTap .~ Nothing) (runAction a)
   recentTap window = do
     owner <- view (bEnv.lastSwitch)
     previous <- view previousTap

@@ -49,7 +49,7 @@ comboSource src km plans bindings gate = do
           Nothing -> recognize c (maybe held track input) t input []
           Just g -> Leader.route g t input >>= \case
             Just events | isJust input -> do
-              writeIORef state $! (c,maybe held track input)
+              writeIORef state (c,maybe held track input)
               deliver events
             other -> recognize c (maybe held track input) t input (fromMaybe [] other)
       recognize c held t input replayed = do
@@ -58,7 +58,7 @@ comboSource src km plans bindings gate = do
           pure (selectPlan (M.findWithDefault base (Just layer) plans) c)
         let (next,batch) = advance t input active
         when (deadline c /= deadline next) $ atomically $ writeTVar undecided (pendingSince next)
-        writeIORef state $! (next,held)
+        writeIORef state (next,held)
         -- Reuse an earlier wakeup across rapid chords. When it fires,
         -- advance rechecks the current deadline before settling anything.
         -- This bounds outstanding RTS timers even for a long combo term.

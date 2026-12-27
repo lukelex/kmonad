@@ -3,6 +3,7 @@
 module KMonad.Model.Combo
   ( Combos, Accepted(..), compile, noCombos, advance, deadline, pendingSince, selectPlan ) where
 
+import Data.Bifunctor (second)
 import KMonad.Keyboard
 import KMonad.Prelude
 import qualified RIO.Map as M
@@ -83,7 +84,7 @@ advance now input c
               select r@(members,_) rest
                 | not (S.member k members) = rest
                 | S.size members == count = (Just r, snd rest)
-                | otherwise = (fst rest, r : snd rest)
+                | otherwise = second (r :) rest
               (exact,longer) = foldr select (Nothing,[]) (candidates p)
               best = maybe (complete p) (Just . (now,)) exact
               next = Pending (expires p) ps longer best

@@ -132,9 +132,9 @@ down state k = S.member k (held state) || M.member k (claims state)
 releaseClaims :: [Keycode] -> Output -> (Output,[KeyEvent])
 releaseClaims keys state =
   let dropClaim n = if n == 1 then Nothing else Just (n-1)
-      new = foldl' (\m k -> M.update dropClaim k m) (claims state) keys
+      new = foldl' (flip (M.update dropClaim)) (claims state) keys
       next = state { claims = new }
-  in (next,map mkRelease (filter (not . down next) (reverse keys)))
+  in (next,map mkRelease (reverse (filter (not . down next) keys)))
 
 -- Time is monotonic milliseconds. A zero interval disables idle expiry.
 resolve :: Word64 -> Intent -> Output -> (Output,[KeyEvent])

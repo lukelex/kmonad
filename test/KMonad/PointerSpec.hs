@@ -78,7 +78,7 @@ spec = do
   it "releases outstanding buttons on shutdown" $
     run 0 base [mkPress KeyA] [] `shouldReturn` [P.ButtonEvent P.Primary Press,P.ButtonEvent P.Primary Release]
   it "preserves a one-shot through scrolling and clicks" $
-    run 0 ("(defsrc a s d k z) (deflayer base (one-shot-mod lsft) (mouse-scroll down) (mouse-button right) k z)")
+    run 0 "(defsrc a s d k z) (deflayer base (one-shot-mod lsft) (mouse-scroll down) (mouse-button right) k z)"
       (concatMap tap [KeyA,KeyS,KeyD,KeyK]) [mkPress KeyLeftShift,mkPress KeyK,mkRelease KeyK,mkRelease KeyLeftShift]
       `shouldReturn` [P.Wheel 0 (-1),P.ButtonEvent P.Secondary Press,P.ButtonEvent P.Secondary Release]
   it "resets autocorrect on mouse movement before a boundary" $

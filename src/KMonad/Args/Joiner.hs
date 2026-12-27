@@ -252,7 +252,7 @@ joinConfig' = do
       pointer KMouseButton{} = True
       pointer _ = False
       o | any (usesButton pointer) es =
-            \logger -> (\sink -> withPointer <$> sink <*> nativePointer) <$> keyboard logger
+            fmap (\sink -> withPointer <$> sink <*> nativePointer) . keyboard
         | otherwise = keyboard
   ft <- fromMaybe False <$> optionalSetting cfg "fallthrough" _SFallThrough
   al <- fromMaybe False <$> optionalSetting cfg "allow-cmd" _SAllowCmd

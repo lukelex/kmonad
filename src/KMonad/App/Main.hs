@@ -1,4 +1,5 @@
 {-# LANGUAGE CPP #-}
+{-# LANGUAGE TupleSections #-}
 {-|
 Module      : KMonad.App.Main
 Description : The entry-point to KMonad
@@ -111,7 +112,7 @@ initAppEnv cfg = do
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
         env <- initBEnv b k
-        pure (env & virtualId .~ Just i))
+        pure (env & virtualId ?~ i))
       (es,waiting) <- comboSource src phl plans bs gate
       pure (bs,es,Just waiting)
   dsp <- Dp.mkDispatch events
@@ -238,7 +239,7 @@ loop = do
       then do
         previous <- case memory of
           Nothing -> pure Nothing
-          Just ref -> atomicModifyIORef' ref (\old -> (Nothing,old))
+          Just ref -> atomicModifyIORef' ref (Nothing,)
         local (set previousTap previous . set pressTime (captureTime e)) (dispatchKey e)
       else dispatchKey e
   where
