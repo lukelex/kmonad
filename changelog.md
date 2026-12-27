@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ## Unreleased
 
+## 0.6.0 – 2026-12-27
+
+### Added
+
+- Bind simultaneous keys with global or layer-specific combos, or enter
+  ordered sequences with a Leader key.
+- Tune tap and hold decisions with Chordal Hold, Flow Tap, Quick Tap,
+  Retro Tapping and Auto Shift.
+- Use one-shot modifiers and layers, lock overlays, and activate a third
+  layer automatically when two other layers are active.
+- Repeat the last key or a configured alternate, apply modifier-specific
+  overrides, and type uppercase words with Caps Word.
+- Record and replay dynamic macros, move the pointer, scroll and drag.
+- Correct whole words using a custom dictionary, preserving case and
+  supporting immediate undo.
+
+### Fixed
+
+- Run hooks for the same event in registration order and replay the key
+  that interrupted a timed hold before subsequent buffered keys.
+
 ## 0.5.0 – 2026-12-22
 
 ### Added
