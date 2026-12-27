@@ -121,10 +121,12 @@
             withHoogle = true;
             buildInputs = [
               haskell.cabal-install
-              haskell.haskell-language-server
               haskell.hlint
               haskell.stack
-            ];
+            ] ++ nixpkgs.lib.optional
+              # HLS pulls in Floskell, marked broken for GHC 9.6 on unstable.
+              (!(haskell.floskell.meta.broken or false))
+              haskell.haskell-language-server;
           }; in
         {
           default = shellFor
