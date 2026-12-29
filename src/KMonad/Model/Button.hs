@@ -53,6 +53,7 @@ module KMonad.Model.Button
   , layerDelay
   , layerNext
   , tapHold
+  , tapDance
   , multiTap
   , tapNext
   , tapHoldNext
@@ -616,6 +617,21 @@ multiTap l bs = onPress' tap' $ hold True *> go bs
       let whilePressed = doNext (matchMy Release) doHold whileReleased whilePressed
 
       whilePressed ms
+
+-- Keep one hook live per gesture. An interrupt decides the current phase
+-- before the interrupting key is mapped. Resolve ownership just once.
+tapDance :: Milliseconds -> Button -> Button -> Button -> Button -> Button
+tapDance ms t h tt hh = onPress' t $ do
+  down <- matchMy Press
+  up <- matchMy Release
+  let wait predicate finish next remaining = tHookF InputHook remaining finish $ \tr ->
+        let e = tr^.event in
+        if predicate e then next $> Catch
+        else if isPress e then finish $> NoCatch
+        else wait predicate finish next (remaining - tr^.elapsed) $> NoCatch
+      secondDown = wait up (press hh) (tap tt) ms
+      between = wait down (tap t) secondDown ms
+  wait up (press h) between ms
 
 -- | Create a 'Button' that performs a series of taps on press. Note that the
 -- last button is only released when the tapMacro itself is released.

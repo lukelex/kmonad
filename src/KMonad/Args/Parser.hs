@@ -366,6 +366,8 @@ keywordButtons =
   , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
+  , (,) "tap-dance" $ KTapDance <$> numP <*> optargP "tap" buttonP <*> optargP "hold" buttonP
+      <*> optargP "double-tap" buttonP <*> optargP "double-hold" buttonP
   , (,) "multi-tap"                $ KMultiTap              <$> timed    <*> buttonP
   , (,) "stepped"                  $ KStepped               <$> buttonsP
   , (,) "tap-hold"                 $ KTapHold               <$> numP     <*> buttonP <*> buttonP

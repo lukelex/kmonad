@@ -18,6 +18,12 @@ spec = do
       repeated = chord KeyBackspace
       gapTest dt = checkApp base (timed 100 (tap KeyA) <> timed (100+dt) (chord KeyA))
         (back <> if dt < 150 then repeated else shortcut)
+  describe "tap dance" $ do
+    let dance = run "(defsrc a j z) (deflayer base (tap-dance 200 :tap x :hold lctl :double-tap y :double-hold lsft) j z)"
+    it "settles a single tap before the next key" $ dance (tap KeyA <> tap KeyJ) (tap KeyX <> tap KeyJ)
+    it "holds on interruption" $ dance (chord KeyA) shortcut
+    it "distinguishes double taps" $ dance (tap KeyA <> tap KeyA) (tap KeyY)
+    it "holds the second press" $ dance (tap KeyA <> chord KeyA) (chord KeyLeftShift)
   it "holds the repeat target through another key until release" $
     run base (tap KeyA <> chord KeyA) (back <> repeated)
   it "disables repeats at zero" $

@@ -586,6 +586,7 @@ joinButton ns als =
     KAroundNextSingle b -> jst $ aroundNextSingle <$> go b
     KAroundNextTimeout ms b t -> binary (aroundNextTimeout (fi ms)) b t
     KPause ms          -> jst . pure $ onPress (pause ms)
+    KTapDance ms t h tt hh -> jst $ tapDance (fi ms) <$> go t <*> go h <*> go tt <*> go hh
     KMultiTap bs d     -> jst $ multiTap <$> go d <*> mapM f bs
       where f (ms, b) = (fi ms,) <$> go b
     KStepped bs        -> jst $ steppedButton <$> mapM go bs

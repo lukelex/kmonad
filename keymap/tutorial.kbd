@@ -1335,3 +1335,8 @@
   _    _    _    _    _    _    _    _    _    @dat @pth _
   _    _    _              _              _    _    _    _
 )
+
+;; `tap-dance` gives each press and the gap between presses its own timeout.
+;; An interrupting press selects hold while down and tap while up.
+;; Example: `(tap-dance 200 :tap esc :hold lctl :double-tap tab :double-hold lsft)`.
+(defalias dance (tap-dance 200 :tap esc :hold lctl :double-tap tab :double-hold lsft))

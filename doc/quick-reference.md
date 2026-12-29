@@ -493,6 +493,10 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
+`tap-dance` gives each press and the gap between presses its own timeout.
+An interrupting press selects hold while down and tap while up.
+Example: `(tap-dance 200 :tap esc :hold lctl :double-tap tab :double-hold lsft)`.
+
 Defining fancy buttons is why we're here, right? There are a variety of
 these things here, as well as some helpers to make entering them into
 layers (more below) much easier.
