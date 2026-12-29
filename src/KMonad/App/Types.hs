@@ -101,6 +101,7 @@ data AppEnv = AppEnv
   -- and virtual combos. Keep only the previous tap, never a per-key log.
   , _tapMemory :: Maybe (IORef (Maybe (MVar Switch, Word64)))
   , _previousTap :: Maybe (MVar Switch, Word64)
+  , _termOffset :: IORef Int
   , _leaderGate :: Maybe Leader.Gate
   }
 makeClassy ''AppEnv
@@ -127,6 +128,12 @@ instance HasLogFunc KEnv where logFuncL     = kAppEnv.logFuncL
 -- | Hook up all the components to the different 'MonadK' functionalities
 instance MonadK (RIO KEnv) where
   -- Binding is found in the stored 'BEnv'
+  tappingTerm base = do
+    delta <- view termOffset >>= readIORef
+    pure $ if delta == 0 then base else max 1 (base + fromIntegral delta)
+  changeTerm delta = view termOffset >>= \ref -> case delta of
+    Nothing -> writeIORef ref 0
+    Just d -> modifyIORef' ref (max (-60000) . min 60000 . (+ d))
   myBinding = view (bEnv.binding)
   bindingEvent s = do
     b <- view bEnv

@@ -128,6 +128,7 @@ initAppEnv cfg = do
     then Just <$> newIORef (O.withCorrections (cfg^.autocorrectCfg) O.emptyOutput)
     else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
+  offset <- newIORef 0
   memory <- if cfg^.trackQuickTap then Just <$> newIORef Nothing else pure Nothing
   ohk <- Hs.mkHooks $ EventSrc (takeTMVar otv) (pure . either Just (const Nothing))
 
@@ -181,6 +182,7 @@ initAppEnv cfg = do
     , _pressTime = Nothing
     , _tapMemory = memory
     , _previousTap = Nothing
+    , _termOffset = offset
     , _leaderGate = gate
     }
 

@@ -171,6 +171,10 @@ class Monad m => MonadKIO m where
 -- currently processing a button.
 class MonadKIO m => MonadK m where
   -- | Access the keycode to which the current button is bound
+  tappingTerm :: Milliseconds -> m Milliseconds
+  tappingTerm = pure
+  changeTerm :: Maybe Int -> m ()
+  changeTerm _ = pure ()
   myBinding  :: m Keycode
   bindingEvent :: Switch -> m KeyEvent
   bindingEvent s = mkKeyEvent s <$> myBinding

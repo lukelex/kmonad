@@ -493,6 +493,9 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
+`tapping-term-inc`, `tapping-term-dec` and `tapping-term-reset` adjust future tap-hold decisions.
+The shared offset is limited to ±60000 ms and resets on restart. Existing timers keep their deadlines.
+
 `tap-dance` gives each press and the gap between presses its own timeout.
 An interrupting press selects hold while down and tap while up.
 Example: `(tap-dance 200 :tap esc :hold lctl :double-tap tab :double-hold lsft)`.

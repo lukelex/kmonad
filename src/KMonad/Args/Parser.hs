@@ -366,6 +366,9 @@ keywordButtons =
   , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
+  , (,) "tapping-term-inc" $ KAdjustTerm . Just <$> numP
+  , (,) "tapping-term-dec" $ KAdjustTerm . Just . negate <$> numP
+  , (,) "tapping-term-reset" $ pure (KAdjustTerm Nothing)
   , (,) "tap-dance" $ KTapDance <$> numP <*> optargP "tap" buttonP <*> optargP "hold" buttonP
       <*> optargP "double-tap" buttonP <*> optargP "double-hold" buttonP
   , (,) "multi-tap"                $ KMultiTap              <$> timed    <*> buttonP

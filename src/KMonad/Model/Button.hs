@@ -53,6 +53,7 @@ module KMonad.Model.Button
   , layerDelay
   , layerNext
   , tapHold
+  , adjustTerm
   , tapDance
   , multiTap
   , tapNext
@@ -380,7 +381,7 @@ tapHold ms t h = onPress' t $ do
         if own (tr^.event)
           then tap t *> hold False $> Catch
           else wait (remaining - tr^.elapsed) $> NoCatch
-  wait ms
+  tappingTerm ms >>= wait
 
 tapTimer :: MonadK m => Milliseconds -> m () -> (Trigger -> m Catch) -> m ()
 tapTimer ms action' = registerTap . Hook (Just (Timeout ms action'))
@@ -397,7 +398,7 @@ tapNext t h = onPress' t $ hookF InputHook $ \e -> do
 
 -- | Like 'tapNext', except that after some interval it switches anyways
 tapHoldNext :: Milliseconds -> Button -> Button -> Maybe Button -> Button
-tapHoldNext ms t h mtb = onPress $ tapTimer ms onTimeout $ \tr -> do
+tapHoldNext ms t h mtb = onPress $ tappingTerm ms >>= \term -> tapTimer term onTimeout $ \tr -> do
   p <- matchMy Release
   if p $ tr^.event
     then tap t   $> Catch
@@ -493,7 +494,7 @@ tapNextRelease t h = onPress' t $ hold True *> go []
 tapHoldNextRelease :: Milliseconds -> Button -> Button -> Maybe Button -> Button
 tapHoldNextRelease ms t h mtb = onPress' t $ do
   hold True
-  go ms []
+  tappingTerm ms >>= flip go []
   where
 
     go :: MonadK m => Milliseconds -> [KeyEvent] ->  m ()
@@ -542,7 +543,7 @@ chordalHold :: (Keycode -> Keycode -> Bool)
             -> Milliseconds -> Button -> Button -> Maybe Button -> Button
 chordalHold sameHand ms t h mtb = onPress' t $ do
   hold True
-  go ms
+  tappingTerm ms >>= go
   where
     go :: MonadK m => Milliseconds -> m ()
     go ms' = tapTimer ms' onTimeout $ \r -> do
@@ -617,6 +618,9 @@ multiTap l bs = onPress' tap' $ hold True *> go bs
       let whilePressed = doNext (matchMy Release) doHold whileReleased whilePressed
 
       whilePressed ms
+
+adjustTerm :: Maybe Int -> Button
+adjustTerm delta = onPress (changeTerm delta)
 
 -- Keep one hook live per gesture. An interrupt decides the current phase
 -- before the interrupting key is mapped. Resolve ownership just once.

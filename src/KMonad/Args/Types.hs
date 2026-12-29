@@ -103,6 +103,7 @@ data DefButton
     -- ^ Like KTapHoldNextPress, tapping on same-hand interruptions
   | KAroundNext DefButton                  -- ^ Surround a future button
   | KAroundNextSingle DefButton            -- ^ Surround a future button
+  | KAdjustTerm (Maybe Int)
   | KTapDance Int DefButton DefButton DefButton DefButton
   | KMultiTap [(Int, DefButton)] DefButton -- ^ Do things depending on tap-count
   | KStepped [DefButton]                   -- ^ Do different things, one-by-one
