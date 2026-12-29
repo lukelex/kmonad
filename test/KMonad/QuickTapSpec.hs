@@ -25,6 +25,10 @@ spec = do
   it "locks the next binding across unrelated keys" $
     run "(defsrc a b j z) (deflayer base (key-lock) lctl j z)"
       (tap KeyA <> tap KeyB <> tap KeyJ <> tap KeyB) shortcut
+  it "holds a layer and toggles its lock by tap count" $
+    run "(defsrc a j z) (deflayer base (layer-tap-toggle nav 2) j z) (deflayer nav _ x _)"
+      (chord KeyA <> tap KeyJ <> concat (replicate 2 (tap KeyA <> tap KeyA <> tap KeyJ)))
+      (tap KeyX <> tap KeyJ <> tap KeyX <> tap KeyJ)
   describe "tap dance" $ do
     let dance = run "(defsrc a j z) (deflayer base (tap-dance 200 :tap x :hold lctl :double-tap y :double-hold lsft) j z)"
     it "settles a single tap before the next key" $ dance (tap KeyA <> tap KeyJ) (tap KeyX <> tap KeyJ)

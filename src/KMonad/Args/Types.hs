@@ -103,6 +103,7 @@ data DefButton
     -- ^ Like KTapHoldNextPress, tapping on same-hand interruptions
   | KAroundNext DefButton                  -- ^ Surround a future button
   | KAroundNextSingle DefButton            -- ^ Surround a future button
+  | KLayerTapToggle LayerTag Int Int
   | KKeyLock
   | KAdjustTerm (Maybe Int)
   | KTapDance Int DefButton DefButton DefButton DefButton

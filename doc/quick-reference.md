@@ -493,6 +493,10 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
+`layer-tap-toggle` temporarily activates a layer on hold or interruption.
+Tap the specified number of times to toggle its lock. Keep the position transparent
+on the overlay. Example: `(layer-tap-toggle numbers 3 :timeout 200)`.
+
 `key-lock` arms one lock. Tap `(key-lock)`, then tap the target to keep it down.
 Tap the same target again to release it. Other keys work as usual.
 

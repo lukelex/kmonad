@@ -587,6 +587,7 @@ joinButton ns als =
     KAroundNextSingle b -> jst $ aroundNextSingle <$> go b
     KAroundNextTimeout ms b t -> binary (aroundNextTimeout (fi ms)) b t
     KPause ms          -> jst . pure $ onPress (pause ms)
+    KLayerTapToggle name n ms -> inLayer name (layerTapToggle name n (fi ms))
     KKeyLock -> ret keyLock
     KAdjustTerm delta -> ret (adjustTerm delta)
     KTapDance ms t h tt hh -> jst $ tapDance (fi ms) <$> go t <*> go h <*> go tt <*> go hh

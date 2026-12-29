@@ -55,6 +55,7 @@ module KMonad.Model.Button
   , tapHold
   , keyLock
   , adjustTerm
+  , layerTapToggle
   , tapDance
   , multiTap
   , tapNext
@@ -629,7 +630,13 @@ adjustTerm delta = onPress (changeTerm delta)
 -- Keep one hook live per gesture. An interrupt decides the current phase
 -- before the interrupting key is mapped. Resolve ownership just once.
 tapDance :: Milliseconds -> Button -> Button -> Button -> Button -> Button
-tapDance ms t h tt hh = onPress' t $ do
+tapDance ms t h tt hh = dance ms t 2 tt (\n -> if n == 2 then h else hh)
+
+layerTapToggle :: LayerTag -> Int -> Milliseconds -> Button
+layerTapToggle name count ms = dance ms pass count (layerLock (Just name)) (const (layerToggle name))
+
+dance :: Milliseconds -> Button -> Int -> Button -> (Int -> Button) -> Button
+dance ms fallback count final held = onPress' fallback $ do
   down <- matchMy Press
   up <- matchMy Release
   let wait predicate finish next remaining = tHookF InputHook remaining finish $ \tr ->
@@ -637,9 +644,10 @@ tapDance ms t h tt hh = onPress' t $ do
         if predicate e then next $> Catch
         else if isPress e then finish $> NoCatch
         else wait predicate finish next (remaining - tr^.elapsed) $> NoCatch
-      secondDown = wait up (press hh) (tap tt) ms
-      between = wait down (tap t) secondDown ms
-  wait up (press h) between ms
+      pressed n = wait up (press (held n)) (released n) ms
+      released 1 = tap final
+      released n = wait down (tap fallback) (pressed (n-1)) ms
+  pressed count
 
 -- | Create a 'Button' that performs a series of taps on press. Note that the
 -- last button is only released when the tapMacro itself is released.
