@@ -297,12 +297,33 @@ correctionInput, correctionOutput :: [KeyEvent]
 correctionInput = concatMap tap [KeyT,KeyE,KeyH,KeySpace,KeyB,KeySpace]
 correctionOutput = concatMap tap [KeyT,KeyE,KeyH,KeyBackspace,KeyBackspace,KeyH,KeyE,KeySpace,KeyY,KeySpace]
 
-data Mode = Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic | Mouse | Correction deriving Eq
+-- Each workload ends in the same B -> Y probe, with all state restored.
+data Gesture = Ordered | Dance | Adjust | KeyLock | TapToggle | Mirror deriving (Eq,Show,Read,Enum,Bounded)
+
+gesture :: Gesture -> (Text,[KeyEvent],[KeyEvent])
+gesture kind = (header <> bindings, input <> tap KeyB, output <> tap KeyY)
+  where
+    header = "(defcfg input (device-file \"unused\") output (uinput-sink \"unused\") fallthrough true key-seq-delay 0) (defsrc a b j k) "
+    (bindings,input,output) = case kind of
+      Ordered -> ("(deflayer base a y j k) (defcombo 500 (j k) esc :ordered true :must-tap 500)",
+                  chord KeyJ KeyK, tap KeyEsc)
+      Dance -> ("(deflayer base (tap-dance 500 :tap x :hold lctl :double-tap esc :double-hold lsft) y j k)",
+                tap KeyA <> tap KeyA <> chord KeyA KeyJ, tap KeyEsc <> chord KeyLeftCtrl KeyJ)
+      Adjust -> ("(deflayer base (tapping-term-inc 5) y (tap-hold 500 x lctl) (tapping-term-reset))",
+                 tap KeyA <> tap KeyJ <> tap KeyK, tap KeyX)
+      KeyLock -> ("(deflayer base (key-lock) y lctl k)",
+                  tap KeyA <> tap KeyJ <> tap KeyK <> tap KeyJ, chord KeyLeftCtrl KeyK)
+      TapToggle -> ("(deflayer base (layer-tap-toggle nav 2 :timeout 500) y j k) (deflayer nav _ _ x _)",
+                    tap KeyA <> tap KeyA <> tap KeyJ <> tap KeyA <> tap KeyA, tap KeyX)
+      Mirror -> ("(deflayer base (swap-hands (j k)) y j k)", chord KeyA KeyJ, tap KeyK)
+
+data Mode = GestureMode Gesture | Plain | Profile | Soak | Simple | Unrelated | Overlap | Repeats | Caps | Overrides | Chordal | Flow | Auto | Quick | Retro | Leader | Tri | Lock | Shots | Dynamic | Mouse | Correction deriving Eq
 
 main :: IO ()
 main = do
   args <- getArgs
   case args of
+    ["gestures",n] -> forM_ [Ordered .. Mirror] $ \kind -> run [show kind,n,"0","quiet"]
     ["combos",n] -> forM_ ["simple","unrelated","overlap"] $ \kind ->
       run [kind,n,"0","quiet"]
     ["long",n] -> do
@@ -317,6 +338,7 @@ run args = do
     [n] | Just k <- readMaybe n, k > 0 -> pure (k, 0, "quiet", Plain)
     [kind,n,l,m] | Just k <- readMaybe n, k > 0, Just x <- readMaybe l, x >= 0 ->
       case kind of
+        _ | Just g <- readMaybe kind -> pure (k,x,m,GestureMode g)
         "profile" -> pure (k, x, m, Profile)
         "simple" | k `mod` 100 == 0 -> pure (k, x, m, Simple)
         "unrelated" -> pure (k, x, m, Unrelated)
@@ -338,14 +360,16 @@ run args = do
         "auto-shift" | k `mod` 100 == 0 -> pure (k, x, m, Auto)
         "soak" | k `mod` 100 == 0 -> pure (k, x, m, Soak)
         _ -> fail "unknown mode or invalid rounds (simple, auto-shift, retro-tap and soak require multiples of 100)"
-    _ -> fail "expected rounds, long|combos rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|mouse|autocorrect|profile|soak rounds extra-layers quiet|warn|debug"
-  let baseline = mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic,Mouse,Correction]
+    _ -> fail "expected rounds, long|combos|gestures rounds, or simple|unrelated|overlap|repeat|caps-word|override|chordal|flow|auto-shift|quick-tap|retro-tap|leader|tri-layer|layer-lock|one-shot|dynamic-macro|mouse|autocorrect|profile|soak rounds extra-layers quiet|warn|debug"
+  let baseline = isGesture || mode `elem` [Simple,Unrelated,Overlap,Repeats,Caps,Overrides,Chordal,Flow,Quick,Leader,Tri,Lock,Shots,Dynamic,Mouse,Correction]
+      isGesture = case mode of GestureMode _ -> True; _ -> False
   putStrLn $ show args
   (onInput, onOutput, report) <- if mode == Plain
     then pure (const (pure ()), const (pure ()), pure ())
     else if mode == Overlap then probes rounds KeyL KeyTab else probes rounds KeyB KeyY
   result <- timeout (max 300000000 (rounds * 1000)) $ withLogger logging $ \logger -> runRIO logger $ do
-    let base | mode == Simple = simpleConfig
+    let base | GestureMode g <- mode = let (text,_,_) = gesture g in text
+             | mode == Simple = simpleConfig
              | mode == Shots = shotConfig
              | mode == Dynamic = dynamicConfig
              | mode == Mouse = mouseConfig
@@ -389,7 +413,8 @@ run args = do
           KeyA -> KeyX
           KeyB -> KeyY
           _ -> k
-        inputRound | mode == Overlap = chords
+        inputRound | GestureMode g <- mode = let (_,input,_) = gesture g in input
+                   | mode == Overlap = chords
                    | mode == Shots = shotInput
                    | mode == Dynamic = dynamicInput
                    | mode == Mouse = chord KeyA KeyS <> tap KeyD <> tap KeyB
@@ -406,7 +431,8 @@ run args = do
                    | mode == Caps = capsInput
                    | mode == Repeats = repeatInput
                    | otherwise = typed
-        wantedRound | mode == Overlap = chordOutput
+        wantedRound | GestureMode g <- mode = let (_,_,out) = gesture g in out
+                    | mode == Overlap = chordOutput
                     | mode == Shots = shotOutput
                     | mode == Dynamic = dynamicOutput
                     | mode == Mouse = tap KeyY
