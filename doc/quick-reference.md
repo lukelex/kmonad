@@ -493,6 +493,9 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
+`key-lock` arms one lock. Tap `(key-lock)`, then tap the target to keep it down.
+Tap the same target again to release it. Other keys work as usual.
+
 `tapping-term-inc`, `tapping-term-dec` and `tapping-term-reset` adjust future tap-hold decisions.
 The shared offset is limited to ±60000 ms and resets on restart. Existing timers keep their deadlines.
 

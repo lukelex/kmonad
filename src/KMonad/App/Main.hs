@@ -52,6 +52,19 @@ import System.Posix.Signals (Handler(Ignore), installHandler, sigCHLD)
 --
 -- How to start KMonad
 
+-- Suppress the first release and the following press before the release
+-- hooks run. The final release reaches the original binding, even across
+-- layer changes. Replayed input bypasses this filter.
+lockEvents :: MonadIO m => IORef (Maybe (Maybe KeyEvent)) -> EventSrc m -> EventSrc m
+lockEvents ref (EventSrc receive post) = EventSrc receive $ \raw -> post raw >>= \case
+  Nothing -> pure Nothing
+  Just e -> readIORef ref >>= \case
+    Nothing -> pure (Just e)
+    Just Nothing | isPress e -> writeIORef ref (Just (Just e)) $> Just e
+    Just (Just owner) | owner == e -> writeIORef ref Nothing $> Nothing
+                      | owner == (e & switch .~ Press) -> pure Nothing
+    _ -> pure (Just e)
+
 -- | The first command in KMonad
 --
 -- Get the invocation from the command-line, then do something with it.
@@ -115,7 +128,8 @@ initAppEnv cfg = do
         pure (env & virtualId ?~ i))
       (es,waiting) <- comboSource src phl plans bs gate
       pure (bs,es,Just waiting)
-  dsp <- Dp.mkDispatch events
+  lock <- newIORef Nothing
+  dsp <- Dp.mkDispatch (if cfg^.keyLockEnabled then lockEvents lock events else events)
   hooks <- Hs.mkHooks $ Dp.pull dsp
   ihk <- maybe (pure hooks) (\waiting -> Hs.withCaptureTime dsp waiting hooks) barrier
   slc <- Sl.mkSluice   $ Hs.pull  ihk
@@ -182,6 +196,7 @@ initAppEnv cfg = do
     , _pressTime = Nothing
     , _tapMemory = memory
     , _previousTap = Nothing
+    , _lockState = lock
     , _termOffset = offset
     , _leaderGate = gate
     }

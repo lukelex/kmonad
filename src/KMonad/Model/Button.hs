@@ -53,6 +53,7 @@ module KMonad.Model.Button
   , layerDelay
   , layerNext
   , tapHold
+  , keyLock
   , adjustTerm
   , tapDance
   , multiTap
@@ -618,6 +619,9 @@ multiTap l bs = onPress' tap' $ hold True *> go bs
       let whilePressed = doNext (matchMy Release) doHold whileReleased whilePressed
 
       whilePressed ms
+
+keyLock :: Button
+keyLock = onPress armKeyLock
 
 adjustTerm :: Maybe Int -> Button
 adjustTerm delta = onPress (changeTerm delta)

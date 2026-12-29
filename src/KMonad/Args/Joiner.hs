@@ -299,6 +299,7 @@ joinConfig' = do
     , _corrections = corrections
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
+    , _needsKeyLock = any (usesButton (\case KKeyLock -> True; _ -> False)) es
     , _needsLeader = any (usesButton isLeader) es
     , _layerRules = rules'
     , _needsOneShot = shots
@@ -586,6 +587,7 @@ joinButton ns als =
     KAroundNextSingle b -> jst $ aroundNextSingle <$> go b
     KAroundNextTimeout ms b t -> binary (aroundNextTimeout (fi ms)) b t
     KPause ms          -> jst . pure $ onPress (pause ms)
+    KKeyLock -> ret keyLock
     KAdjustTerm delta -> ret (adjustTerm delta)
     KTapDance ms t h tt hh -> jst $ tapDance (fi ms) <$> go t <*> go h <*> go tt <*> go hh
     KMultiTap bs d     -> jst $ multiTap <$> go d <*> mapM f bs

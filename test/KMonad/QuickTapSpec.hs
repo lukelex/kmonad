@@ -22,6 +22,9 @@ spec = do
     checkApp "(defsrc a b j z) (deflayer base (tapping-term-dec 499) (tapping-term-reset) (tap-hold 500 x lctl) z)"
       (map Right (tap KeyA <> [mkPress KeyJ]) <> [Left (mkPress KeyLeftCtrl)] <>
        map Right ([mkRelease KeyJ] <> tap KeyB <> tap KeyJ)) (tap KeyLeftCtrl <> tap KeyX)
+  it "locks the next binding across unrelated keys" $
+    run "(defsrc a b j z) (deflayer base (key-lock) lctl j z)"
+      (tap KeyA <> tap KeyB <> tap KeyJ <> tap KeyB) shortcut
   describe "tap dance" $ do
     let dance = run "(defsrc a j z) (deflayer base (tap-dance 200 :tap x :hold lctl :double-tap y :double-hold lsft) j z)"
     it "settles a single tap before the next key" $ dance (tap KeyA <> tap KeyJ) (tap KeyX <> tap KeyJ)

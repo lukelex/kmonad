@@ -66,6 +66,7 @@ data AppCfg = AppCfg
   , _overrideCfg :: Maybe Override.Overrides
   , _trackFlow :: Bool
   , _trackQuickTap :: Bool
+  , _keyLockEnabled :: Bool
   , _leaderEnabled :: Bool
   , _layerRulesCfg :: Rules.Rules
   , _oneShotEnabled :: Bool
@@ -101,6 +102,7 @@ data AppEnv = AppEnv
   -- and virtual combos. Keep only the previous tap, never a per-key log.
   , _tapMemory :: Maybe (IORef (Maybe (MVar Switch, Word64)))
   , _previousTap :: Maybe (MVar Switch, Word64)
+  , _lockState :: IORef (Maybe (Maybe KeyEvent))
   , _termOffset :: IORef Int
   , _leaderGate :: Maybe Leader.Gate
   }
@@ -128,6 +130,9 @@ instance HasLogFunc KEnv where logFuncL     = kAppEnv.logFuncL
 -- | Hook up all the components to the different 'MonadK' functionalities
 instance MonadK (RIO KEnv) where
   -- Binding is found in the stored 'BEnv'
+  armKeyLock = view lockState >>= \ref -> modifyIORef' ref $ \case
+    Nothing -> Just Nothing
+    active -> active
   tappingTerm base = do
     delta <- view termOffset >>= readIORef
     pure $ if delta == 0 then base else max 1 (base + fromIntegral delta)

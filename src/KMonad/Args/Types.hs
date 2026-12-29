@@ -103,6 +103,7 @@ data DefButton
     -- ^ Like KTapHoldNextPress, tapping on same-hand interruptions
   | KAroundNext DefButton                  -- ^ Surround a future button
   | KAroundNextSingle DefButton            -- ^ Surround a future button
+  | KKeyLock
   | KAdjustTerm (Maybe Int)
   | KTapDance Int DefButton DefButton DefButton DefButton
   | KMultiTap [(Int, DefButton)] DefButton -- ^ Do things depending on tap-count
@@ -160,6 +161,7 @@ data CfgToken = CfgToken
   , _overridePlan :: Maybe Override.Overrides
   , _needsFlow :: Bool
   , _needsQuickTap :: Bool
+  , _needsKeyLock :: Bool
   , _needsLeader :: Bool
   , _layerRules :: Rules.Rules
   , _needsOneShot :: Bool

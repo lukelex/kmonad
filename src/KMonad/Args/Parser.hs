@@ -366,6 +366,7 @@ keywordButtons =
   , (,) "alternate-repeat"         $ KAlternateRepeat <$> many (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "press-only"               $ KPressOnly             <$> keycodeP
   , (,) "release-only"             $ KReleaseOnly           <$> keycodeP
+  , (,) "key-lock" $ pure KKeyLock
   , (,) "tapping-term-inc" $ KAdjustTerm . Just <$> numP
   , (,) "tapping-term-dec" $ KAdjustTerm . Just . negate <$> numP
   , (,) "tapping-term-reset" $ pure (KAdjustTerm Nothing)
