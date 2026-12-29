@@ -53,6 +53,7 @@ module KMonad.Model.Button
   , layerDelay
   , layerNext
   , tapHold
+  , swapHands
   , keyLock
   , adjustTerm
   , layerTapToggle
@@ -620,6 +621,9 @@ multiTap l bs = onPress' tap' $ hold True *> go bs
       let whilePressed = doNext (matchMy Release) doHold whileReleased whilePressed
 
       whilePressed ms
+
+swapHands :: Map Keycode Keycode -> Button
+swapHands table = mkButton' (setMirror (Just table)) (setMirror Nothing) (pure ())
 
 keyLock :: Button
 keyLock = onPress armKeyLock

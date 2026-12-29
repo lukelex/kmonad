@@ -96,6 +96,7 @@ data JoinError
   | InvalidLeader Text
   | InvalidTri Text
   | InvalidAutocorrect Text
+  | InvalidSwap
   | InvalidAlternate
   | InvalidAutoShift
   | InvalidOneShotMod
@@ -108,6 +109,7 @@ instance Show JoinError where
     InvalidLeader msg -> "Invalid leader: " <> T.unpack msg
     InvalidTri msg -> "Invalid deftri: " <> T.unpack msg
     InvalidAutocorrect msg -> "Invalid defautocorrect: " <> T.unpack msg
+    InvalidSwap -> "swap-hands requires disjoint position pairs"
     InvalidAlternate -> "alternate-repeat pairs require distinct, non-modifier keys"
     InvalidAutoShift -> "auto-shift requires a positive timeout and a non-modifier key"
     InvalidOneShotMod -> "one-shot-mod requires a modifier key"
@@ -299,6 +301,7 @@ joinConfig' = do
     , _corrections = corrections
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
+    , _needsSwap = any (usesButton (\case KSwapHands{} -> True; _ -> False)) es
     , _needsKeyLock = any (usesButton (\case KKeyLock -> True; _ -> False)) es
     , _needsLeader = any (usesButton isLeader) es
     , _layerRules = rules'
@@ -588,6 +591,10 @@ joinButton ns als =
     KAroundNextTimeout ms b t -> binary (aroundNextTimeout (fi ms)) b t
     KPause ms          -> jst . pure $ onPress (pause ms)
     KLayerTapToggle name n ms -> inLayer name (layerTapToggle name n (fi ms))
+    KSwapHands pairs -> do
+      let table = Map.fromList (concatMap (\(a,b) -> [(a,b),(b,a)]) pairs)
+      when (Map.size table /= 2 * length pairs) $ throwError InvalidSwap
+      ret (swapHands table)
     KKeyLock -> ret keyLock
     KAdjustTerm delta -> ret (adjustTerm delta)
     KTapDance ms t h tt hh -> jst $ tapDance (fi ms) <$> go t <*> go h <*> go tt <*> go hh

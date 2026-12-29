@@ -372,6 +372,7 @@ keywordButtons =
       ms <- fromMaybe 200 <$> optarg'P "timeout" numP
       when (count < 1 || count > 255 || ms < 1 || ms > 60000) $ fail "invalid tap count or timeout"
       pure (KLayerTapToggle name count ms)
+  , (,) "swap-hands" $ KSwapHands <$> some (paren ((,) <$> keycodeP <*> keycodeP))
   , (,) "key-lock" $ pure KKeyLock
   , (,) "tapping-term-inc" $ KAdjustTerm . Just <$> numP
   , (,) "tapping-term-dec" $ KAdjustTerm . Just . negate <$> numP

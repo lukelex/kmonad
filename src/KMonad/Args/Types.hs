@@ -104,6 +104,7 @@ data DefButton
   | KAroundNext DefButton                  -- ^ Surround a future button
   | KAroundNextSingle DefButton            -- ^ Surround a future button
   | KLayerTapToggle LayerTag Int Int
+  | KSwapHands [(Keycode,Keycode)]
   | KKeyLock
   | KAdjustTerm (Maybe Int)
   | KTapDance Int DefButton DefButton DefButton DefButton
@@ -162,6 +163,7 @@ data CfgToken = CfgToken
   , _overridePlan :: Maybe Override.Overrides
   , _needsFlow :: Bool
   , _needsQuickTap :: Bool
+  , _needsSwap :: Bool
   , _needsKeyLock :: Bool
   , _needsLeader :: Bool
   , _layerRules :: Rules.Rules

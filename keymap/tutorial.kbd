@@ -1353,3 +1353,8 @@
 ;; Tap the specified number of times to toggle its lock. Keep the position transparent
 ;; on the overlay. Example: `(layer-tap-toggle numbers 3 :timeout 200)`.
 (defalias tapnum (layer-tap-toggle numbers 3))
+
+;; Hold `swap-hands` to exchange paired positions on the current layer.
+;; Example: `(swap-hands (s l) (d k) (f j))`. Unpaired keys and combos
+;; keep their usual meaning. The most recently held map takes precedence.
+(defalias mirror (swap-hands (s l) (d k) (f j)))

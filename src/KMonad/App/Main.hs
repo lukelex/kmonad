@@ -128,6 +128,7 @@ initAppEnv cfg = do
         pure (env & virtualId ?~ i))
       (es,waiting) <- comboSource src phl plans bs gate
       pure (bs,es,Just waiting)
+  mirror <- if cfg^.swapEnabled then Just <$> newIORef [] else pure Nothing
   lock <- newIORef Nothing
   dsp <- Dp.mkDispatch (if cfg^.keyLockEnabled then lockEvents lock events else events)
   hooks <- Hs.mkHooks $ Dp.pull dsp
@@ -196,6 +197,7 @@ initAppEnv cfg = do
     , _pressTime = Nothing
     , _tapMemory = memory
     , _previousTap = Nothing
+    , _mirrors = mirror
     , _lockState = lock
     , _termOffset = offset
     , _leaderGate = gate
@@ -210,18 +212,26 @@ initAppEnv cfg = do
 
 -- | Trigger the button-action press currently registered to 'Keycode'
 pressKey :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> RIO e ()
-pressKey c =
-  view keymap >>= flip Km.lookupKey c >>= \case
+pressKey c = view mirrors >>= \case
+  Nothing -> normal
+  Just ref -> readIORef ref >>= \case
+    (_,pairs):_ | Just target <- Map.lookup c pairs ->
+      view keymap >>= flip Km.lookupKey target >>= \case
+        Nothing -> pressFallthrough c target
+        -- Release follows the physical owner even if the mirror is lifted first.
+        Just b -> pressMapped (b & binding .~ c)
+    _ -> normal
+  where
+    normal = view keymap >>= flip Km.lookupKey c >>= \case
+      Nothing -> pressFallthrough c c
+      Just b -> pressMapped b
 
-    Nothing -> pressFallthrough c
-    Just b  -> pressMapped b
-
-pressFallthrough :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> RIO e ()
-pressFallthrough c = do
+pressFallthrough :: (HasAppEnv e, HasLogFunc e, HasAppCfg e) => Keycode -> Keycode -> RIO e ()
+pressFallthrough c target = do
   ft <- view fallThrough
   when ft $ do
-    stroke $ mkPress c
-    await (isReleaseOf c) $ \_ -> stroke (mkRelease c) $> Catch
+    stroke $ mkPress target
+    await (isReleaseOf c) $ \_ -> stroke (mkRelease target) $> Catch
 
 -- Keep the original binding for release even if the active layer changes.
 pressMapped :: HasAppEnv e => BEnv -> RIO e ()

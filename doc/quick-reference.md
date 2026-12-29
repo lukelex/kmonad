@@ -493,6 +493,10 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
+Hold `swap-hands` to exchange paired positions on the current layer.
+Example: `(swap-hands (s l) (d k) (f j))`. Unpaired keys and combos
+keep their usual meaning. The most recently held map takes precedence.
+
 `layer-tap-toggle` temporarily activates a layer on hold or interruption.
 Tap the specified number of times to toggle its lock. Keep the position transparent
 on the overlay. Example: `(layer-tap-toggle numbers 3 :timeout 200)`.

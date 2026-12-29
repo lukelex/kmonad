@@ -171,6 +171,8 @@ class Monad m => MonadKIO m where
 -- currently processing a button.
 class MonadKIO m => MonadK m where
   -- | Access the keycode to which the current button is bound
+  setMirror :: Maybe (Map Keycode Keycode) -> m ()
+  setMirror _ = pure ()
   armKeyLock :: m ()
   armKeyLock = pure ()
   tappingTerm :: Milliseconds -> m Milliseconds

@@ -57,6 +57,7 @@ loadConfig cmd = do
     , _overrideCfg  = _overridePlan cgt
     , _trackFlow    = _needsFlow cgt
     , _trackQuickTap = _needsQuickTap cgt
+    , _swapEnabled = _needsSwap cgt
     , _keyLockEnabled = _needsKeyLock cgt
     , _leaderEnabled = _needsLeader cgt
     , _layerRulesCfg = _layerRules cgt

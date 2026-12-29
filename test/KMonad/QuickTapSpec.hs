@@ -29,6 +29,10 @@ spec = do
     run "(defsrc a j z) (deflayer base (layer-tap-toggle nav 2) j z) (deflayer nav _ x _)"
       (chord KeyA <> tap KeyJ <> concat (replicate 2 (tap KeyA <> tap KeyA <> tap KeyJ)))
       (tap KeyX <> tap KeyJ <> tap KeyX <> tap KeyJ)
+  it "releases a mirrored binding after the mirror and layer are lifted" $
+    run "(defsrc a b j k z) (deflayer base (swap-hands (j k)) (layer-toggle nav) j k z) (deflayer nav _ _ x y _)"
+      ([mkPress KeyB,mkPress KeyA,mkPress KeyJ,mkRelease KeyA,mkRelease KeyB,mkRelease KeyJ] <> tap KeyJ)
+      (tap KeyY <> tap KeyJ)
   describe "tap dance" $ do
     let dance = run "(defsrc a j z) (deflayer base (tap-dance 200 :tap x :hold lctl :double-tap y :double-hold lsft) j z)"
     it "settles a single tap before the next key" $ dance (tap KeyA <> tap KeyJ) (tap KeyX <> tap KeyJ)
