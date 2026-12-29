@@ -249,7 +249,10 @@ runHooks hs e = do
       now <- liftIO getSystemTime
       -- Sequence every callback in registration order, even after a Catch.
       let step k v = liftA2 (<>) (runEntry now e k v)
-      Map.foldrWithKey step (pure NoCatch) m
+      -- The common single release hook needs no Catch aggregation.
+      case Map.size m of
+        1 -> maybe (pure NoCatch) (uncurry (runEntry now e)) (Map.lookupMin m)
+        _ -> Map.foldrWithKey step (pure NoCatch) m
   logDebug "Done running Hooks"
   pure $ case result of
     Catch   -> Nothing
