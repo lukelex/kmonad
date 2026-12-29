@@ -47,7 +47,7 @@ spec = do
       load "(defcombo 40 (j k) _)"
         `shouldThrow` message "Encountered 'Transparent' outside of top-level layer"
     it "checks empty member lists supplied directly by library callers" $
-      build [layer "base" KBlock, KDefCombo 40 Nothing [([],KBlock)]]
+      build [layer "base" KBlock, KDefCombo 40 Nothing [(([],False,Nothing,Nothing,Nothing),KBlock)]]
         `shouldThrow` message "Invalid defcombo: empty combo"
   it "parses a macOS registry-ID selector" $
     parseTokens "(defcfg input (iokit-registry-id 42))"

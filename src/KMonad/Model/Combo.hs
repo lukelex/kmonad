@@ -1,7 +1,7 @@
 -- | Recognition over fresh, balanced physical transitions. Times are
 -- monotonic milliseconds. Call 'advance' with Nothing at the next deadline.
 module KMonad.Model.Combo
-  ( Combos, Accepted(..), compile, noCombos, advance, deadline, pendingSince, selectPlan ) where
+  ( Combos, Accepted(..), compile, compileWith, noCombos, advance, deadline, pendingSince, selectPlan ) where
 
 import Data.Bifunctor (second)
 import KMonad.Keyboard
@@ -10,13 +10,14 @@ import qualified RIO.Map as M
 import qualified RIO.Set as S
 
 type Members = S.Set Keycode
-type Rule a = (Members, a)
+data Rule a = Rule !Members [Keycode] !Word64 (Maybe Word64) (Maybe Word64) a
 
 data Accepted a = Physical Word64 KeyEvent | Chord Word64 Switch a
   deriving (Eq, Show)
 
 data Pending a = Pending
   { expires :: !Word64
+  , started :: !Word64
   , presses :: ![(Word64, Keycode)]
   , candidates :: ![Rule a]
   , complete :: !(Maybe (Word64, Rule a))
@@ -24,10 +25,10 @@ data Pending a = Pending
 
 data Combos a = Combos
   { term :: !Word64
-  , byMember :: !(Map Keycode [Rule a])
+  , byMember :: !(Map Keycode (Word64,[Rule a]))
   , pending :: !(Maybe (Pending a))
   -- Nothing means another member already released the chord.
-  , owned :: !(Map Keycode (Maybe (Rule a)))
+  , owned :: !(Map Keycode (Maybe (Members,a)))
   }
 
 -- Leader-only configurations share the physical event source, but never
@@ -36,21 +37,29 @@ noCombos :: Combos a
 noCombos = Combos 0 M.empty Nothing M.empty
 
 compile :: Word64 -> [([Keycode], a)] -> Either Text (Combos a)
-compile ms rules
+compile ms rules = compileWith ms [((ks,False,ms,Nothing,Nothing),a) | (ks,a) <- rules]
+
+compileWith :: Word64 -> [(([Keycode],Bool,Word64,Maybe Word64,Maybe Word64),a)] -> Either Text (Combos a)
+compileWith ms rules
   | ms == 0 = Left "Combo term must be positive"
   | any invalid rules = Left "Combos need at least two distinct keys without duplicates"
-  | S.size (S.fromList (map fst normalized)) /= length rules = Left "Duplicate combo"
+  | S.size (S.fromList ([ks | Rule ks _ _ _ _ _ <- normalized])) /= length rules = Left "Duplicate combo"
   | otherwise = Right (Combos ms byKey Nothing M.empty)
   where
-    invalid (ks,_) = length ks < 2 || S.size (S.fromList ks) /= length ks
-    normalized = [(S.fromList ks,a) | (ks,a) <- rules]
-    byKey = M.fromListWith (<>) [(k,[r]) | r@(ks,_) <- normalized, k <- S.toList ks]
+    invalid ((ks,_,_,_,_),_) = length ks < 2 || S.size (S.fromList ks) /= length ks
+    normalized = [Rule (S.fromList ks) (if ordered then ks else []) window tap hold a
+                 | ((ks,ordered,window,tap,hold),a) <- rules]
+    byKey = M.map index $ M.fromListWith (<>) [(k,[r]) | r@(Rule ks order _ _ _ _) <- normalized,
+                              k <- if null order then S.toList ks else take 1 order]
+
+    -- Compute shared prefix windows once, outside the input loop.
+    index rs = (foldl' (\n (Rule _ _ ms _ _ _) -> max n ms) 0 rs, rs)
 
 deadline :: Combos a -> Maybe Word64
 deadline = fmap expires . pending
 
 pendingSince :: Combos a -> Maybe Word64
-pendingSince c = subtract (term c) <$> deadline c
+pendingSince c = started <$> pending c
 
 -- Keep active claims and any prefix already in progress across layer changes.
 selectPlan :: Combos a -> Combos a -> Combos a
@@ -65,15 +74,16 @@ settle c p =
         replay = map (\(t,k) -> Physical t (mkPress k))
     in case complete p of
       Nothing -> (cleared, replay (reverse keys))
-      Just (t,r@(ks,a)) ->
-        let claims = S.foldr (\k -> M.insert k (Just r)) (owned c) ks
+      Just (t,Rule ks _ _ _ _ a) ->
+        let claim = Just (ks,a)
+            claims = S.foldr (\k -> M.insert k claim) (owned c) ks
             -- Only newer presses following the completed prefix need replay.
             extra = take (length keys - S.size ks) keys
         in (cleared { owned = claims }, Chord t Press a : replay (reverse extra))
 
 advance :: Word64 -> Maybe KeyEvent -> Combos a -> (Combos a, [Accepted a])
 advance now input c
-  | Just p <- pending c, now >= expires p = flush p
+  | Just p <- pending c, now >= expires p = decide False p
   | Nothing <- input = (c,[])
   | Just e <- input =
     let k = e^.keycode
@@ -81,25 +91,40 @@ advance now input c
         extend p =
           let ps = (now,k) : presses p
               count = length ps
-              select r@(members,_) rest
+              select r@(Rule members order window _ _ _) rest
+                | now - started p >= window = rest
+                | not (null order) && take 1 (drop (count-1) order) /= [k] = rest
                 | not (S.member k members) = rest
                 | S.size members == count = (Just r, snd rest)
                 | otherwise = second (r :) rest
               (exact,longer) = foldr select (Nothing,[]) (candidates p)
               best = maybe (complete p) (Just . (now,)) exact
-              next = Pending (expires p) ps longer best
+              next = Pending untilTime (started p) ps longer best
+              untilTime = case best of
+                Just (t,Rule _ _ _ (Just ms) _ _) -> t + ms
+                Just (t,Rule _ _ _ _ (Just ms) _) -> t + ms
+                _ -> expires p
           in case longer of
-            [] | isNothing exact -> flush p
-               | otherwise -> settle c next
+            [] | isNothing exact -> decide False p
+               | Just (Rule _ _ _ Nothing Nothing _) <- exact -> settle c next
+               | otherwise -> (c { pending = Just next },[])
             _ -> (c { pending = Just next },[])
     in case (e^.switch, pending c) of
       (Press, Nothing) -> case M.lookup k (byMember c) of
         Nothing -> pass
         -- Every compiled rule needs at least two keys, so all candidates
         -- survive the first press and none can already be complete.
-        Just rs -> (c { pending = Just (Pending (now + term c) [(now,k)] rs Nothing) },[])
+        Just (window,rs) -> (c { pending = Just (Pending (now + window) now [(now,k)] rs Nothing) },[])
+      -- A two-key rule with no competition needs no candidate list rebuild.
+      (Press, Just p) | [Rule members order window Nothing Nothing a] <- candidates p
+                      , S.size members == 2, S.member k members
+                      , null order || drop 1 order == [k]
+                      , now - started p < window ->
+        let claim = Just (members,a)
+            claims = S.foldr (\key -> M.insert key claim) (owned c) members
+        in (c { pending = Nothing, owned = claims },[Chord now Press a])
       (Press, Just p) -> extend p
-      (Release, Just p) -> flush p
+      (Release, Just p) -> decide (any ((== k) . snd) (presses p)) p
       (Release, Nothing) -> case M.lookup k (owned c) of
         Nothing -> pass
         Just Nothing -> (c { owned = M.delete k (owned c) },[])
@@ -107,6 +132,11 @@ advance now input c
           let rest = S.foldr (\key m -> if key == k then m else M.insert key Nothing m) (owned c) ks
           in (c { owned = M.delete k rest }, [Chord now Release a])
   where
+    decide memberUp p = case complete p of
+      Just (t,Rule _ _ _ tap hold _)
+        | Just ms <- tap, not memberUp || now >= t + ms -> flush p { complete = Nothing }
+        | Just ms <- hold, now < t + ms -> flush p { complete = Nothing }
+      _ -> flush p
     flush p = let (next,batch) = settle c p
                   (final,more) = advance now input next
               in (final,batch <> more)

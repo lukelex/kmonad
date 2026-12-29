@@ -637,14 +637,18 @@ joinCombos names aliases sources = do
       rules <- fmap concat $ for blocks $ \(delay,scope,pairs) -> do
         when (delay /= ms) $ bad "all blocks must use the same term"
         for_ scope $ \name -> unless (S.member name names) $ throwError (MissingLayer name)
-        for pairs $ \(members,action) -> do
+        for pairs $ \((members,ordered,window,tapMs,holdMs),action) -> do
+          when (isJust tapMs && isJust holdMs) $ bad "choose either must-tap or must-hold"
+          for_ (catMaybes [window,tapMs,holdMs]) $ \n ->
+            when (n <= 0 || n > 60000) $ bad "timing must be 1 to 60000 ms"
           unless (all (`S.member` keys) members) $ bad "member missing from defsrc"
           first <- maybe (throwError (InvalidCombo "empty combo")) pure (listToMaybe members)
           button' <- joinButton names aliases action >>= maybe (throwError NestedTrans) pure
-          pure (scope,members,(first,button'))
+          pure (scope,(members,ordered,fromIntegral (fromMaybe ms window),
+                       fromIntegral <$> tapMs,fromIntegral <$> holdMs),(first,button'))
       let scopes = Map.fromList ((Nothing,()) : [(s,()) | (s,_,_) <- rules])
           plan scope _ = either (throwError . InvalidCombo) pure $
-            Combo.compile (fromIntegral ms)
+            Combo.compileWith (fromIntegral ms)
               [(ks,i) | (i,(s,ks,_)) <- zip [0..] rules, isNothing s || s == scope]
       plans <- Map.traverseWithKey plan scopes
       pure (Just (plans,[b | (_,_,b) <- rules]))

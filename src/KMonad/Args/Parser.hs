@@ -199,7 +199,14 @@ exprP = paren . choice $
   , sexpr "defhands"  $ KDefHands <$> paren (sexpr "left" (some keycodeP))
                                   <*> paren (sexpr "right" (some keycodeP))
   , sexpr "defcombo"  $ KDefCombo <$> numP <*> optarg'P "layer" word
-      <*> some ((,) <$> paren (some keycodeP) <*> buttonP)
+      <*> some (do
+        ks <- paren (some keycodeP)
+        action <- buttonP
+        ordered <- fromMaybe False <$> optarg'P "ordered" boolP
+        term <- optarg'P "term" numP
+        tap <- optarg'P "must-tap" numP
+        hold <- optarg'P "must-hold" numP
+        pure ((ks,ordered,term,tap,hold),action))
   , sexpr "defoverride" $ do
       scope <- optarg'P "layer" word
       KDefOverride <$> some (overrideP scope)

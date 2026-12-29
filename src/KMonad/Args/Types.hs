@@ -258,7 +258,7 @@ data KExpr
   | KDefSrc   DefSrc
   | KDefLayer DefLayer
   | KDefAlias DefAlias
-  | KDefCombo Int (Maybe LayerTag) [([Keycode], DefButton)]
+  | KDefCombo Int (Maybe LayerTag) [(([Keycode], Bool, Maybe Int, Maybe Int, Maybe Int), DefButton)]
   | KDefOverride [Override.Rule]
   | KDefHands [Keycode] [Keycode]
   | KDefTri LayerTag LayerTag LayerTag

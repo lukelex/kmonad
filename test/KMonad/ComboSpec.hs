@@ -33,6 +33,13 @@ spec :: Spec
 spec = do
   describe "live combo input" $ do
     let base = "(defsrc j k a z) (deflayer base x y (layer-toggle nav) z) (deflayer nav _ _ _ _) "
+    it "accepts a quick ordered chord" $
+      checkApp (base <> "(defcombo 500 (k j) tab :ordered true :term 300 :must-tap 200)")
+        (map Right pair) (tap KeyTab)
+    it "replays reversed chords and short holds" $
+      for_ [" :ordered true", " :must-hold 500"] $ \opts ->
+        checkApp (base <> "(defcombo 500 (j k) tab" <> opts <> ")")
+          (map Right pair) [mkPress KeyY,mkPress KeyX,mkRelease KeyY,mkRelease KeyX]
     it "reports invalid combo plans supplied through AppCfg" $ do
       let run change = checkConfigured (\app -> app { _comboCfg = change <$> _comboCfg app })
             0 (base <> "(defcombo 500 (j k) esc)") (map Right pair) []

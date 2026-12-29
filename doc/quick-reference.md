@@ -137,6 +137,20 @@ Below is an example of a full `defcfg` block for a GNU/Linux system.
 
 # Combos
 
+Each action accepts optional settings in this order:
+
+```clojure
+(defcombo 40
+  (j k) esc :ordered true :term 55 :must-tap 180
+  (d f) tab :must-hold 150)
+```
+
+`:ordered` requires declaration order. `:term` replaces the block's press
+window for this rule. Choose at most one release condition: release a member
+before `:must-tap` milliseconds or keep the chord down for `:must-hold`
+milliseconds after the last press. An interrupted or failed condition replays
+the original keys. Shared prefixes may wait for the longest candidate window.
+
 Use `defcombo` to give two or more physical keys a shared action. For example,
 add these blocks to a configuration with `j k l f d` in `defsrc` and a `nav`
 layer:
