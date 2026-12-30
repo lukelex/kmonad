@@ -62,7 +62,7 @@ or don't want to open some kind of menu when pressing `lmet`, you might want to 
 ### Filtering out non-primary modifiers
 
 For the Copilot key (according to the testing of #931), there is a delay of 0.3ms between every key event.
-So a button like `(tap-hold-next 1 XX XX :timeout lmet)` should safely drop the `lmet` if it is followed
+So a button like `(tap-hold-next 1 XX XX :timeout-button lmet)` should drop the `lmet` if it is followed
 by another key within one millisecond and let it through otherwise.
 
 In general, if we have a config like this:
@@ -80,13 +80,13 @@ and want to map `copilot` we can change it to the following:
 ```clojure
 (defsrc lsft lmet f23)
 (deflayer base
-  (tap-hold-next 1 XX XX :timeout #(d o n ' t))
-  (tap-hold-next 1 XX XX :timeout #(p r e s s spc m e))
+  (tap-hold-next 1 XX XX :timeout-button #(d o n ' t))
+  (tap-hold-next 1 XX XX :timeout-button #(p r e s s spc m e))
   #(c o p i l o t)
 )
 ```
 
-Technically `(tap-hold-next-press 1 lmet XX :timeout lmet)` would be more accurate since
+Technically `(tap-hold-next-press 1 lmet XX :timeout-button lmet)` would be more accurate since
 we catch some more corner cases which are not Copilot key sequences.
 
 Via personal testing, I could only get to ~2ms of difference between two key presses (on a laptop)
@@ -116,7 +116,7 @@ mapping the modifier keys while also using layers to better determine the key:
 
 ```clojure
 (defsrc lmet lalt lctl lsft)
-(deflayer base (tap-hold-next 1 XX (layer-toggle lmet) :timeout lmet) _ _ _)
+(deflayer base (tap-hold-next 1 XX (layer-toggle lmet) :timeout-button lmet) _ _ _)
 ...
 ```
 

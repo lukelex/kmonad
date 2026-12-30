@@ -30,12 +30,10 @@
 <!-- markdown-toc end -->
 
 # Introduction
-Welcome to the KMonad quick reference guide. This document aims to provide a
-simple definition and a usable example for all possible configuration options in
-the KMonad program to act as a quick reference that you look into when forgetting
-a function or/and wanting to know something quickly. Note that this document
-does not try to be a full guide or a detailed documentation, this is the aim of
-[tutorial.kbd](../keymap/tutorial.kbd).
+New to KMonad? [Start with one key](https://github.com/lukelex/kmonad/wiki/Setup).
+Use this page to check syntax for this checkout or browse the
+[annotated layout](../keymap/tutorial.kbd). For the release, use the
+[0.6.0 reference](https://github.com/lukelex/kmonad/blob/0.6.0/doc/quick-reference.md).
 
 # Defcfg
 
@@ -98,9 +96,9 @@ The following are all global config options that one can set in the
 + `allow-cmd` (boolean, defaults to `false`): allow arbitrary shell
   commands to be run as keys.
 
-  NOTE: This can be dangerous since someone with access to your keyboard
-  file could bind `rm -rf ~/` to a key. Think about whether you really
-  want this behaviour.
+  Review shared files first. `--allow-cmd` can enable `cmd-button` from the
+  command line. On Linux, a second string in `uinput-sink` runs as a startup
+  command even with `allow-cmd false`.
 
 + `cmp-seq` (key, defaults to `RightAlt`): compose key for Unicode input
   (X11 specific).
@@ -125,13 +123,11 @@ Below is an example of a full `defcfg` block for a GNU/Linux system.
 ```clojure
 (defcfg
   input  (device-file "/dev/input/by-id/usb-04d9_daskeyboard-event-kbd")
-  output (uinput-sink
-          "My KMonad output"                           ;; name of the created keyboard
-          "sleep 1 && setxkbmap -option compose:ralt") ;; additional, environment-specific, information
+  output (uinput-sink "My KMonad output")
   cmp-seq ralt
   cmp-seq-delay 5
   fallthrough true
-  allow-cmd true
+  allow-cmd false
 )
 ```
 
@@ -548,7 +544,7 @@ using the right-modifier.
 The definition of a key chord then looks like this:
 
 ```clojure
-(defalias Ca C-a) ;; this is equivalent to (defalias Ca (around-implicit Ctl a))
+(defalias Ca C-a) ;; this is equivalent to (defalias Ca (around-implicit lctl a))
 ```
 
 ## General Purpose Buttons
@@ -660,7 +656,7 @@ The bare key name `repeat` still sends the media-repeat key.
 + `before-after-next`: tap a button prior to key press and tap another
   after key release.
   ```clojure
-  (before-after-next tab S-tab a)
+  (before-after-next tab S-tab)
   ```
 
 + `around-next-timeout`: like `around-next` except that if other button press is not detected within
@@ -801,7 +797,8 @@ to be the most comfortable.
   (defalias thr (tap-hold-next-release 1000 a sft))
   ```
 
-+ `tap-hold-next` and `tap-hold-next-release` can take an optional
++ `tap-hold-next`, `tap-hold-next-press`, `tap-hold-next-release`,
+  `quick-tap` and `chordal-hold` can take an optional
   `:timeout-button` keyword to specify a button other than the
   hold button which should be held when the timeout expires.
 

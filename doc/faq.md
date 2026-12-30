@@ -4,7 +4,7 @@
 - [Linux](#linux)
     - [Q: How do I get Uinput permissions?](#q-how-do-i-get-uinput-permissions)
     - [Q: How do I know which event-file corresponds to my keyboard?](#q-how-do-i-know-which-event-file-corresponds-to-my-keyboard)
-        - [Q: `/dev/input` does not exist?](#q-dev-input-does-not-exist)
+        - [Q: `/dev/input` does not exist?](#q-devinput-does-not-exist)
     - [Q: How do I emit Hyper_L?](#q-how-do-i-emit-hyper_l)
     - [Q: How does Unicode entry work?](#q-how-does-unicode-entry-work)
     - [Q: How do I use the same layout definition for different keyboards?](#q-how-do-i-use-the-same-layout-definition-for-different-keyboards)
@@ -32,44 +32,9 @@
 
 ### Q: How do I get Uinput permissions?
 
-A: In Linux KMonad needs to be able to access the `input` and `uinput` subsystem to inject
-events. To do this, your user needs to have permissions. To achieve this, take
-the following steps:
-
-If the `uinput` group does not exist, create a new group with:
-
-1. Make sure the `uinput` group exists
-
-``` shell
-sudo groupadd --system uinput
-```
-
-2. Add your user to the `input` and the `uinput` group:
-``` shell
-sudo usermod -aG input,uinput username
-```
-
-Make sure that it's effective by running `groups`. You might have to logout and login.
-In some cases a reboot may also be required.
-
-3. Make sure the uinput device file has the right permissions:
-Add a udev rule (in either `/etc/udev/rules.d` or `/lib/udev/rules.d`) with the
-following content:
-```shell
-KERNEL=="uinput", MODE="0660", GROUP="uinput", OPTIONS+="static_node=uinput"
-```
-
-You will need to restart `udevd` via
-```shell
-sudo systemctl restart systemd-udevd.service
-```
-to get the new permissions.
-
-4. Make sure the `uinput` drivers are loaded.
-You will probably have to run this command whenever you start `kmonad` for the first time.
-``` shell
-sudo modprobe uinput
-```
+KMonad needs read access to your keyboard and write access to `/dev/uinput`.
+See [Linux device access](installation.md#give-kmonad-access) for permission
+checks, system groups and the udev rule.
 
 
 ### Q: How do I know which event-file corresponds to my keyboard?
@@ -98,100 +63,42 @@ configure KMonad to make use of this, please see [the tutorial](../keymap/tutori
 
 ### Q: How do I use the same layout definition for different keyboards?
 
-A:
-Create a layout file with an environment variable instead of `device-file` option, i.e. `kmonad.kbd`.
-
-```
-(defcfg
-    input (device-file "$KBD_DEV")
-    output (uinput-sink "KMonad kbd")
-    fallthrough true
-    cmp-seq lctl
-)
-```
-
-Use following shell script to list available keyboard devices and select one of them. You will need
-[fzf](https://github.com/junegunn/fzf) and kmonad available in your `$PATH`.
+Use `--input` to override the keyboard in an existing file. On Linux, run one
+process per device. Change the output name if you want to tell the virtual
+keyboards apart.
 
 ```bash
-#!/bin/bash
-
-KBD_DEV=$(find /dev/input/by-path/*kbd* | fzf)
-export KBD_DEV
-KBDCFG=$(envsubst < kmonad.kbd)
-
-kmonad <(echo "$KBDCFG")
+kmonad first.kbd --input 'device-file "/dev/input/by-id/usb-example-event-kbd"' --output 'uinput-sink "Second keyboard"'
 ```
 
+See [startup and devices](https://github.com/lukelex/kmonad/wiki/Everyday-use#multiple-keyboards)
+for reconnecting keyboards or managing several layouts.
 
 ## Windows
 
 ### Q: How do I start KMonad?
 
-A: This might be confusing if you are used to using a GUI and clicking on
-things. Double clicking KMonad will look like it does nothing. KMonad is a
-command-line utility, so, to run it you need to:
+KMonad needs a configuration file. After [installing it](installation.md#windows),
+save the [Windows example](https://github.com/lukelex/kmonad/wiki/Setup#windows)
+as `first.kbd`.
 
 #### Using the command-line
 
-1. Start a 'Command Prompt' (no need for 'as administrator')
-
-2. 'cd' to where you've stored KMonad, like this:
-```powershell
-cd "C:\Users\david\Desktop\Just an Example"
-```
-NOTE: The double-tick marks around the path let you easily use directories with
-spaces in the names.
-
-3. Run the `kmonad` command (make sure the name matches exactly, so for the
-   `0.4.0` version, that would be: `kmonad-0.4.0-windows.exe`, alternatively,
-   rename the `kmonad` file to whatever you like and use that name). Depending
-   on how you call it different things happen.
-
-This will print the help and do nothing.
-```powershell
-kmonad.exe
-```
-
-This will start KMonad with the provided configuration file:
-```powershell
-kmonad.exe my_config.kbd
-```
-
-If the `my_config.cfg` file is not in the same directory as `kmonad`, you will
-need to specify the full path to this file. (See [the
-tutorial](/keymap/tutorial.kbd) for more information on how to write a
-configuration.
+Open PowerShell in the folder where you saved the file:
 
 ```powershell
-kmonad.exe C:\Users\david\Documents\my_config.kbd
+kmonad.exe .\first.kbd --dry-run
+kmonad.exe .\first.kbd
 ```
 
-You can even launch KMonad from anywhere (without having to do step 2. first) if
-you use the full path for KMonad and the config file like this:
-```powershell
-"C:\Users\david\Desktop\Just an Example\kmonad.exe" C:\Users\david\Documents\my_config.kbd
-```
-
-If you want to really see what is happening on the inside of KMonad as it runs,
-consider adding the `--log-level debug` flag like this:
-```powershell
-C:\pth\to\kmonad.exe some_config.kbd --log-level debug
-```
-
-This will cause KMonad to print out more information about what it is doing
-moment to moment (without affecting anything else).
+Press Ctrl+C to stop. If the executable is in this folder but isn't on your
+`Path`, use `.\kmonad.exe`. For diagnostics, `--log-level debug` prints key
+events. Avoid typing sensitive information while it's on.
 
 #### Making a launcher
 
-If you want to start KMonad at the click of a button, consider making a shortcut
-using the 'New' > 'Shortcut' entry on the right-click menu (if you right-click
-the Desktop). Just select 'KMonad' and give it a name. Afterwards, right click
-the shortcut and select 'Properties'. This should put you in the 'Shortcut' tab
-of the properties, here there is a field called 'Target'. This field is exactly
-like the shell command we used above, so copy-paste the exact command you used
-to start KMonad into 'Target', then click apply, and you should now have a
-clickable KMonad launcher.
+Create a [Windows shortcut](https://github.com/lukelex/kmonad/wiki/Everyday-use#windows)
+with the full paths to the executable and configuration in **Target**.
 
 ## Mac
 
@@ -232,7 +139,7 @@ on `S-=`. This means it's also not a valid keycode to specify in your `defsrc`.
 ### Q: How can I remap the Copilot key / other hardware macro keys?
 
 By mapping the corresponding primary key (e.g. `f23`) and optionally
-dropping modifiers with `(tap-hold-next 1 XX XX :timeout ...)`.
+dropping modifiers with `(tap-hold-next 1 XX XX :timeout-button lmet)`.
 
 For a detailed explanation, see [Hardware Macro Keys](hardware-macro-keys.md).
 
@@ -307,7 +214,8 @@ TL;DR: Make sure the options in `defcfg` are for your operating system.
 
 ### Q: Where can I find a list of keycodes which can be used in KMonad?
 
-A: List of keycodes can be found [here.](https://github.com/kmonad/kmonad/blob/master/src/KMonad/Keyboard/Keycode.hs)
+Start with the [keycode dictionary](https://github.com/lukelex/kmonad/wiki/Keycodes)
+or check the [full list and aliases](../src/KMonad/Keyboard/Keycode.hs).
 
 ### Q: How do I provide the input and output from the command line?
 

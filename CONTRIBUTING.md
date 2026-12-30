@@ -1,7 +1,8 @@
 # Contributing Changes/Patches to KMonad
 
-Want to contribute to KMonad?  You've come to the right place!  This document
-is supposed to help guide you in this very noble quest.
+We use AI a lot on this fork and welcome good AI-assisted contributions.
+Please review the whole change and tell us how you checked it. For a new
+binding, a small `.kbd` example and the keys you pressed go a long way.
 
 In case you want to make any non-trivial change to KMonad, it's always best to
 talk with the community first.  Currently the best way to do that is to create
@@ -11,7 +12,7 @@ as well as the proposed solution.
 ## Making the Change
 
 It's best to create a separate branch in your clone of the [KMonad
-repo](https://github.com/kmonad/kmonad/) and then push this branch to
+repo](https://github.com/lukelex/kmonad/) and then push this branch to
 your fork.
 
 Please also **never** merge `master` into the branch you have
@@ -44,7 +45,11 @@ request:
 - A brief summary of how your commits fit together to achieve this (if
   necessary).
 
-Please also remember to update the `CHANGELOG.md` file, as well as any other
+Please also remember to update the [changelog](changelog.md), as well as any other
 documentation that your pull request touches upon.  For example, when
 implementing a new feature, you should update the `tutorial.kbd` file
 accordingly. Please also add a `(unreleased)` after the documentation.
+
+For installation changes, edit [doc/installation.md](doc/installation.md).
+When publishing, copy that file to `Installation.md` in the
+[wiki](https://github.com/lukelex/kmonad/wiki) so both entry points stay in sync.

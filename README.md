@@ -2,31 +2,41 @@
  <img alt="KMonad" title="KMonad" height="32" src="kmonad.svg"/>
 </h1>
 
-<h4 align="center">The Onion of Keyboard Management Tools, available on GNU/Linux, Windows, and MacOS!</h4>
+<h4 align="center">Make your keyboard work the way you want on Linux, Windows and macOS.</h4>
 
 <p align="center">
     <a href="#features">Features</a> •
     <a href="#installation">Installation</a> •
     <a href="#configuration">Configuration</a> •
     <a href="#troubleshooting">Troubleshooting</a> •
-    <a href="#disclaimer">Disclaimer</a>
+    <a href="https://github.com/lukelex/kmonad/wiki">Wiki</a>
 </p>
 
 ## Introduction
 
-KMonad is an advanced tool that lets you infinitely customize and extend the functionalities of almost any keyboard. For a detailed list of features, see [here](#features).
+Want Caps Lock to send Escape when you tap it and turn H, J, K and L into
+arrow keys when you hold it? [Let's build that together](https://github.com/lukelex/kmonad/wiki).
 
-If you want to get started with the latest, stable binary release, please check out the master branch, if you are interested in the latest additions and tweaks, switch on over to develop and compile your own binary.
+> **A note on AI:** We use AI a lot on this fork and welcome good AI-assisted
+> [contributions](CONTRIBUTING.md). Please review what you submit and tell us how you checked it.
 
-Additionally, if you need any help or just want to say hi,
-you can join our [Matrix space](https://matrix.to/#/#Kmonad:matrix.org) or
-jump into our [IRC channel](https://web.libera.chat/#kmonad).
-There is also a [KMonad Subreddit](https://www.reddit.com/r/Kmonad/).
+### Why this fork?
+
+[The original KMonad](https://github.com/kmonad/kmonad) makes even the keyboard
+built into your laptop programmable. That's pretty awesome. Thanks to
+[David Janssen](https://github.com/david-janssen) and everyone who's made it possible. ❤️
+
+We forked KMonad to expand what you can do with your keyboard and support
+tools built on top of it, like [kmonad-device-manager](https://github.com/lukelex/kmonad-device-manager)
+and [KeyboarDeer](https://github.com/lukelex/keyboardeer).
 
 ## Features
 
 
-KMonad offers advanced customization features such as **layers**, **multi-tap**, **tap-hold**, and much more. These features are usually available at the hardware level on the QMK-firmware enabled keyboards. However, KMonad allows you to enjoy such features in virtually any keyboard by low-level system manipulations.
+The examples below are layout fragments. Try one at a time below the
+[`defcfg` for your platform](https://github.com/lukelex/kmonad/wiki/Setup)
+with `fallthrough true`. Check the file with `kmonad first.kbd --dry-run`
+before starting it. Keep a working copy so you can always go back.
 
 For a good introduction to KMonad, have a look at [this YouTube video](https://www.youtube.com/watch?v=Dhj1eauljwU).
 
@@ -238,15 +248,21 @@ There are many more exciting features of KMonad that you can find in the [config
 
 
 ## Installation
-For more information on how to install KMonad, please refer to:
-- [installation](doc/installation.md)
+Pick your platform: [Linux](doc/installation.md#linux) ·
+[Windows](doc/installation.md#windows) · [macOS](doc/installation.md#macos) ·
+[NixOS](doc/installation.md#nixos).
+
+The [0.6.0 release](https://github.com/lukelex/kmonad/releases/tag/0.6.0)
+ships source archives. Packages for upstream KMonad may lack features shown here.
+[Check your build](https://github.com/lukelex/kmonad/wiki/Versions) before using
+examples marked **unreleased**.
 
 ## Configuration
 
-For information on how to configure KMonad, please refer you to:
-- [the configuration tutorial](keymap/tutorial.kbd)
-- [quick reference](doc/quick-reference.md)
-- [user configurations](https://github.com/kmonad/kmonad-contrib)
+- [Remap your first key](https://github.com/lukelex/kmonad/wiki/Setup) and [build a navigation layer](https://github.com/lukelex/kmonad/wiki/Build-your-layout).
+- [Find a feature](https://github.com/lukelex/kmonad/wiki/Feature-Guide) or [look up a keycode](https://github.com/lukelex/kmonad/wiki/Keycodes).
+- Read the [annotated layout](keymap/tutorial.kbd) and [quick reference](doc/quick-reference.md) for this checkout.
+- Browse [community configurations](https://github.com/kmonad/kmonad-contrib). Review commands and device settings before running someone else's file.
 
 Want to add your own keyboard configuration to [kmonad-contrib]? Just
 fork the repository, create a new subdirectory using your GitHub
@@ -265,13 +281,7 @@ username and submit a pull request!
   is available.
 
 ## Troubleshooting
-For several commonly asked questions regarding various configuration issues, please see:
-- [the FAQ](doc/faq.md)
-
-## Disclaimer
-The core maintainer is currently chronically ill with debilitating autoimmune
-symptoms. They come and go, but when they are there they very much get in the
-way of concentrated work. It is very much his intent to keep working on KMonad
-until it is very, very good. But please be aware that he might be gone for weeks
-on end, not out of a lack of interest, but out of a lack of capacity. You are
-always free to reach out to him by email.
+Start with [the symptom](https://github.com/lukelex/kmonad/wiki/Troubleshooting)
+or check [the FAQ](doc/faq.md). You can also meet other KMonad users on
+[Matrix](https://matrix.to/#/#Kmonad:matrix.org), [IRC](https://web.libera.chat/#kmonad)
+and [Reddit](https://www.reddit.com/r/Kmonad/). Mention which fork and version you're using.
