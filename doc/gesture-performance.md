@@ -54,3 +54,63 @@ of `gestures 20000`. Other case names are `Ordered`, `Adjust`, `KeyLock`,
 Kept the single-hook optimization. Eager cancellation reduced live memory
 under synthetic rapid typing but consistently cost more CPU. The existing
 timer manager still retains pending notifications until their deadlines.
+
+## Ordered tap combos after d6bdb12
+
+Compared the Cabal-built binaries directly on the Linux host with `+RTS -N2 -s`.
+For `Ordered 50000 0 quiet`, ran baseline/changed, changed/baseline, then
+baseline/changed. The table reports medians for Ordered and single runs for
+the two controls. All runs verified their output.
+
+| Workload | CPU s before → after | Allocated MB before → after |
+|---|---:|---:|
+| Ordered, 50,000 rounds | 1.605 → 1.600 | 870.3 → 829.7 |
+| Ordinary, 20,000 rounds | 2.335 → 2.454 | 1,575.5 → 1,572.3 |
+| Six gestures, 20,000 rounds each | 8.116 → 5.697 | 3,483.2 → 3,459.0 |
+
+Ordered matching now checks the expected key directly. When a release
+confirms a tap with no extra presses to replay, only the remaining keys
+need release markers. Ordered allocation fell 4.7% (about 812 bytes per
+round), and median p99 latency went from 16 to 15 µs. CPU results were
+noisy: a separate baseline gesture run took 5.312 s. Neither control
+establishes a CPU trend.
+
+## Skipping stale timer notifications
+
+Both builds include the ordered combo changes above and p99.9 reporting.
+The candidate checks whether the unique hook tag is still active before
+queuing a notification. The consumer still claims the hook atomically.
+This avoids waking the input loop for consumed timers. The timer manager
+still retains callbacks until their deadlines.
+
+```sh
+python3 bench/compare.py BASELINE CANDIDATE --rounds 30000 --capabilities 1 \
+  --modes Dance TapToggle --samples samples.jsonl
+```
+
+Nine alternating pairs per gesture, Linux host, GHC 9.6.7 `-O1`. Each run
+verified output. The comparison takes the median of the last four of five
+windows, then compares paired runs. Latencies are in microseconds.
+
+| Gesture | Paired allocation change | Paired throughput change | Median p99 | Median p99.9 |
+|---|---:|---:|---:|---:|
+| Tap Dance | −2.6% | +2.0% | 22 → 13.5 | 103 → 109 |
+| Layer Tap Toggle | −4.7% | +5.7% | 9.5 → 9 | 135 → 118 |
+
+Allocation decreased in all 18 pairs. Tap Dance p99 exceeded the variability
+threshold, so the comparison returned inconclusive (exit 2). The p99.9
+values are diagnostic only.
+
+With `+RTS -N2 -s` and no CPU pinning, five alternating pairs of 20,000
+rounds also showed lower total allocations in every gesture pair. Median
+CPU seconds changed from 1.506 to 1.525 for Dance and 1.768 to 1.944 for
+TapToggle. The latter was slower in four of five pairs. Ordinary typing
+(10,000 rounds) went from 1.796 to 1.750 CPU seconds, with paired changes
+from −24% to +12%. Timing varied too much to establish a general speedup
+or rule out a two-capability slowdown. Retained for the allocation savings.
+
+Repeating `compare.py` with `--rounds 20000 --capabilities 2` (nine pairs)
+gave −3.6% bytes/round for Dance and −6.3% for TapToggle. Paired throughput
+changed by −1.3% and −4.7%, respectively. TapToggle throughput was
+inconclusive (7% median absolute deviation). Median p99.9 changed by at
+most 1 µs in both workloads.

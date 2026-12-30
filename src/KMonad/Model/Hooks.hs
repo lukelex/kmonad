@@ -136,13 +136,13 @@ register hs h = do
   tag <- liftIO newUnique
   e   <- Entry <$> liftIO getSystemTime <*> pure Nothing <*> ioHook h
   atomically $ modifyTVar' (hs^.hooks) (Map.insert tag e)
-  -- Send only the tag to the timer; the action stays in the hook store.
+  -- Keep the action in the store; the timer only needs its tag and shared TVars.
   case h^.hTimeout of
     Nothing -> logDebug $ "Registering untimed hook: " <> display (hashUnique tag)
     Just t' -> do
       logDebug $ "Registering " <> display (t'^.delay)
               <> "ms hook: " <> display (hashUnique tag)
-      liftIO $ scheduleTimeout (hs^.injectTmr) tag (1000 * fromIntegral (t'^.delay))
+      liftIO $ scheduleTimeout (hs^.hooks) (hs^.injectTmr) tag (1000 * fromIntegral (t'^.delay))
 
 registerTap :: HasLogFunc e => Hooks -> Hook (RIO e) -> RIO e ()
 registerTap hs h = case (timeline hs, h^.hTimeout) of
@@ -160,8 +160,8 @@ registerTap hs h = case (timeline hs, h^.hTimeout) of
         modifyTVar' (timers clock) (Map.insert (end,tag) flag)
   _ -> register hs h
 
-scheduleTimeout :: TVar (Seq.Seq Unique) -> Unique -> Int -> IO ()
-scheduleTimeout queue tag micros
+scheduleTimeout :: TVar Store -> TVar (Seq.Seq Unique) -> Unique -> Int -> IO ()
+scheduleTimeout store queue tag micros
 #ifndef mingw32_HOST_OS
   -- The timer manager runs callbacks on a shared thread. Never wait there
   -- for a previous notification to be consumed by pull.
@@ -171,7 +171,12 @@ scheduleTimeout queue tag micros
 #endif
   -- Keep zero-delay hooks asynchronous, including when invoked by a hook.
   | otherwise = void $ async (threadDelay micros >> notify)
-  where notify = atomically $ modifyTVar' queue (Seq.|> tag)
+  where
+    -- Consumed tags are never reused. A concurrent removal after this
+    -- check is harmless: takeHook still claims the entry atomically.
+    notify = do
+      active <- readTVarIO store
+      when (Map.member tag active) $ atomically $ modifyTVar' queue (Seq.|> tag)
 
 -- One transactional read on the common path where no timer is ready.
 tryTimeout :: TVar (Seq.Seq Unique) -> STM (Maybe Unique)

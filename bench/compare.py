@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 MODES = ("simple", "unrelated", "overlap", "soak")
+GESTURES = ("Ordered", "Dance", "Adjust", "KeyLock", "TapToggle", "Mirror")
 FLOORS = {"rounds/s": 0.05, "bytes/round": 0.02, "p99_us": 0.15}
 PAIRS = 9
 
@@ -26,9 +27,13 @@ def measure(binary, mode, rounds, capabilities):
             raise ValueError(f"expected five windows for {pattern!r}: {output}")
         return statistics.median(map(float, values[1:]))
 
-    return {"rounds/s": steady(r"rounds/s: (\S+)"),
-            "bytes/round": steady(r"allocated bytes/round: (\S+)"),
-            "p99_us": steady(r"p99: (\d+) us")}
+    result = {"rounds/s": steady(r"rounds/s: (\S+)"),
+              "bytes/round": steady(r"allocated bytes/round: (\S+)"),
+              "p99_us": steady(r"p99: (\d+) us")}
+    # Older benchmark binaries only report through p99.
+    if "p99.9:" in output:
+        result["p999_us"] = steady(r"p99\.9: (\d+) us")
+    return result
 
 
 def verdict(metric, pairs):
@@ -54,6 +59,7 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--rounds", type=int, default=10000)
+    parser.add_argument("--modes", nargs="+", choices=MODES + GESTURES, default=MODES)
     parser.add_argument("--capabilities", type=int, choices=(1, 2), default=1)
     parser.add_argument("--samples", type=Path, help="write per-run measurements as JSON lines")
     args = parser.parse_args()
@@ -61,7 +67,7 @@ def main():
         parser.error("use at least 10000 rounds, in multiples of 100")
     records = []
     exit_code = 0
-    for mode in MODES:
+    for mode in args.modes:
         pairs = []
         for i in range(PAIRS):
             results = {}
@@ -72,6 +78,10 @@ def main():
                 results[label] = measure(getattr(args, label), mode, args.rounds, args.capabilities)
             pairs.append(results)
             records.append(dict(mode=mode, pair=i, first=order[0], **results))
+        if all("p999_us" in run for pair in pairs for run in pair.values()):
+            tails = [statistics.median(pair[key]["p999_us"] for pair in pairs)
+                     for key in ("baseline", "candidate")]
+            print(f"{mode} p99.9_us: {tails[0]:.2f} -> {tails[1]:.2f} (diagnostic)")
         for metric in FLOORS:
             values = [(p["baseline"][metric], p["candidate"][metric]) for p in pairs]
             status, delta, floor, spread = verdict(metric, values)

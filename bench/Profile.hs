@@ -97,7 +97,7 @@ probes rounds fromKey toKey = do
               | k <= freq = us
               | otherwise = quantile (k - freq) rest
             quantile _ [] = error "empty histogram"
-        forM_ [50,95,99] $ \p ->
-          putStrLn $ "p" <> show p <> ": " <>
-            show (quantile ((n*p + 99) `div` 100) buckets) <> " us"
+        forM_ [("50",500),("95",950),("99",990),("99.9",999)] $ \(pct,permille) ->
+          putStrLn $ "p" <> pct <> ": " <>
+            show (quantile ((n*permille + 999) `div` 1000) buckets) <> " us"
   pure (input, output, report)

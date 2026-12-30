@@ -24,8 +24,7 @@ data Pending a = Pending
   }
 
 data Combos a = Combos
-  { term :: !Word64
-  , byMember :: !(Map Keycode (Word64,[Rule a]))
+  { byMember :: !(Map Keycode (Word64,[Rule a]))
   , pending :: !(Maybe (Pending a))
   -- Nothing means another member already released the chord.
   , owned :: !(Map Keycode (Maybe (Members,a)))
@@ -34,7 +33,7 @@ data Combos a = Combos
 -- Leader-only configurations share the physical event source, but never
 -- start a pending chord or need a combo deadline.
 noCombos :: Combos a
-noCombos = Combos 0 M.empty Nothing M.empty
+noCombos = Combos M.empty Nothing M.empty
 
 compile :: Word64 -> [([Keycode], a)] -> Either Text (Combos a)
 compile ms rules = compileWith ms [((ks,False,ms,Nothing,Nothing),a) | (ks,a) <- rules]
@@ -44,7 +43,7 @@ compileWith ms rules
   | ms == 0 = Left "Combo term must be positive"
   | any invalid rules = Left "Combos need at least two distinct keys without duplicates"
   | S.size (S.fromList ([ks | Rule ks _ _ _ _ _ <- normalized])) /= length rules = Left "Duplicate combo"
-  | otherwise = Right (Combos ms byKey Nothing M.empty)
+  | otherwise = Right (Combos byKey Nothing M.empty)
   where
     invalid ((ks,_,_,_,_),_) = length ks < 2 || S.size (S.fromList ks) /= length ks
     normalized = [Rule (S.fromList ks) (if ordered then ks else []) window tap hold a
@@ -63,7 +62,7 @@ pendingSince c = started <$> pending c
 
 -- Keep active claims and any prefix already in progress across layer changes.
 selectPlan :: Combos a -> Combos a -> Combos a
-selectPlan plan c = c { byMember = byMember plan, term = term plan }
+selectPlan plan c = c { byMember = byMember plan }
 
 -- Settle the longest completed prefix. Preserve timestamps for downstream
 -- tap decisions, including any extra keys of a failed longer match.
@@ -93,10 +92,14 @@ advance now input c
               count = length ps
               select r@(Rule members order window _ _ _) rest
                 | now - started p >= window = rest
-                | not (null order) && take 1 (drop (count-1) order) /= [k] = rest
-                | not (S.member k members) = rest
+                | not matches = rest
                 | S.size members == count = (Just r, snd rest)
                 | otherwise = second (r :) rest
+                where
+                  matches
+                    | null order = S.member k members
+                    | nextKey:_ <- drop (count-1) order = nextKey == k
+                    | otherwise = False
               (exact,longer) = foldr select (Nothing,[]) (candidates p)
               best = maybe (complete p) (Just . (now,)) exact
               next = Pending untilTime (started p) ps longer best
@@ -124,6 +127,13 @@ advance now input c
             claims = S.foldr (\key -> M.insert key claim) (owned c) members
         in (c { pending = Nothing, owned = claims },[Chord now Press a])
       (Press, Just p) -> extend p
+      -- A tap confirmed by release needs only the remaining release markers.
+      -- Extra buffered presses still require the normal replay path.
+      (Release, Just p)
+        | Just (t,Rule ks _ _ (Just ms) Nothing a) <- complete p
+        , now < t + ms, length (presses p) == S.size ks, S.member k ks ->
+          let rest = S.foldr (\key m -> if key == k then m else M.insert key Nothing m) (owned c) ks
+          in (c { pending = Nothing, owned = rest }, [Chord t Press a, Chord now Release a])
       (Release, Just p) -> decide (any ((== k) . snd) (presses p)) p
       (Release, Nothing) -> case M.lookup k (owned c) of
         Nothing -> pass

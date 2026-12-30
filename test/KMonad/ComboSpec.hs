@@ -36,6 +36,11 @@ spec = do
     it "accepts a quick ordered chord" $
       checkApp (base <> "(defcombo 500 (k j) tab :ordered true :term 300 :must-tap 200)")
         (map Right pair) (tap KeyTab)
+    it "consumes remaining releases after the middle member confirms a tap" $
+      checkApp (base <> "(defcombo 500 (k j a) tab :ordered true :must-tap 500)")
+        (map Right ([mkPress KeyK,mkPress KeyJ,mkPress KeyA,
+                     mkRelease KeyJ,mkRelease KeyA,mkRelease KeyK] <> tap KeyJ))
+        (tap KeyTab <> tap KeyX)
     it "replays reversed chords and short holds" $
       for_ [" :ordered true", " :must-hold 500"] $ \opts ->
         checkApp (base <> "(defcombo 500 (j k) tab" <> opts <> ")")

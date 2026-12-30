@@ -255,9 +255,12 @@ spec = do
           expired <- newIORef False
           H.register h $ Hook (Just (Timeout 1 (writeIORef expired True))) (const (pure Catch))
           result <- postESrc key
-          stale <- step (S.pull s)
+          -- A consumed timer may be dropped before it reaches the queue.
+          -- Observe a later live deadline instead of waiting for a stale step.
+          H.register h $ Hook (Just (Timeout 10 (D.rerun d [mkPress KeyB]))) (const (pure Catch))
+          next <- pullESrc (S.pull s)
           fired <- readIORef expired
           liftIO $ do
             result `shouldBe` Nothing
-            stale `shouldBe` Nothing
+            next `shouldBe` mkPress KeyB
             fired `shouldBe` False
