@@ -75,7 +75,7 @@ settle c p =
       Nothing -> (cleared, replay (reverse keys))
       Just (t,Rule ks _ _ _ _ a) ->
         let claim = Just (ks,a)
-            claims = S.foldr (\k -> M.insert k claim) (owned c) ks
+            claims = S.foldr (`M.insert` claim) (owned c) ks
             -- Only newer presses following the completed prefix need replay.
             extra = take (length keys - S.size ks) keys
         in (cleared { owned = claims }, Chord t Press a : replay (reverse extra))
@@ -124,7 +124,7 @@ advance now input c
                       , null order || drop 1 order == [k]
                       , now - started p < window ->
         let claim = Just (members,a)
-            claims = S.foldr (\key -> M.insert key claim) (owned c) members
+            claims = S.foldr (`M.insert` claim) (owned c) members
         in (c { pending = Nothing, owned = claims },[Chord now Press a])
       (Press, Just p) -> extend p
       -- A tap confirmed by release needs only the remaining release markers.

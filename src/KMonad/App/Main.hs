@@ -56,7 +56,7 @@ import System.Posix.Signals (Handler(Ignore), installHandler, sigCHLD)
 -- hooks run. The final release reaches the original binding, even across
 -- layer changes. Replayed input bypasses this filter.
 lockEvents :: MonadIO m => IORef (Maybe (Maybe KeyEvent)) -> EventSrc m -> EventSrc m
-lockEvents ref (EventSrc receive post) = EventSrc receive $ \raw -> post raw >>= \case
+lockEvents ref (EventSrc receive post) = EventSrc receive $ post >=> \case
   Nothing -> pure Nothing
   Just e -> readIORef ref >>= \case
     Nothing -> pure (Just e)
