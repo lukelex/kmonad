@@ -114,3 +114,16 @@ gave −3.6% bytes/round for Dance and −6.3% for TapToggle. Paired throughput
 changed by −1.3% and −4.7%, respectively. TapToggle throughput was
 inconclusive (7% median absolute deviation). Median p99.9 changed by at
 most 1 µs in both workloads.
+
+For a contention check, pinned the `-N2` benchmark to CPUs 0 and 2 and
+ran `yes >/dev/null` on CPU 2. All five alternating pairs per gesture
+verified output at 20,000 rounds. These are whole-run medians.
+
+| Gesture | CPU s | Allocated MB | p99 µs | p99.9 µs |
+|---|---:|---:|---:|---:|
+| Dance | 39.082 → 34.599 | 900.6 → 865.4 | 12,082 → 10,335 | 19,818 → 19,836 |
+| TapToggle | 36.888 → 33.726 | 956.6 → 903.4 | 8,466 → 8,462 | 9,014 → 9,065 |
+
+Both workloads used less CPU under this load. The extreme tail remained
+roughly unchanged. This synthetic load does not resolve the timing
+variability in the unloaded runs.

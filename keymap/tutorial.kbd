@@ -435,8 +435,19 @@
 
   With both blocks active, J+K waits for a possible L. Press L within the
   original 40 ms to type "hi", or release J or K to get Escape. All blocks
-  use the same window. The names in each chord refer to physical keys from
+  use the same default window. The names in each chord refer to physical keys from
   defsrc, even when the current layer changes what they type.
+
+  To tune individual combos, try replacing the first block with this one
+  (unreleased):
+
+    (defcombo 40
+      (j k) esc :ordered true :term 55 :must-tap 180
+      (d f) tab :must-hold 150)
+
+  Press J first, add K within 55 ms, then release either key within 180 ms
+  of pressing K for Escape. For Tab, press D and F in either order within
+  40 ms and hold both for 150 ms.
   -------------------------------------------------------------------------- |#
 
 #| --------------------------------------------------------------------------
@@ -1336,6 +1347,8 @@
   _    _    _              _              _    _    _    _
 )
 
+;; Gesture and timing buttons (unreleased)
+;;
 ;; `tap-dance` gives each press and the gap between presses its own timeout.
 ;; An interrupting press selects hold while down and tap while up.
 ;; Example: `(tap-dance 200 :tap esc :hold lctl :double-tap tab :double-hold lsft)`.

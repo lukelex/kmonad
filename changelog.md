@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ## Unreleased
 
+### Added
+
+- Require a specific press order, set a custom time window, or require a
+  tap or hold for individual combos.
+- Bind separate actions to a tap, hold, double tap and double hold with
+  `tap-dance`.
+- Adjust the tapping term for future tap-hold decisions without restarting
+  KMonad using `tapping-term-inc`, `tapping-term-dec` and `tapping-term-reset`.
+- Use `key-lock` to keep the next key pressed until you tap it again.
+- Hold `layer-tap-toggle` for temporary layer access or tap it a configured
+  number of times to lock or unlock the layer.
+- Hold `swap-hands` to exchange selected key pairs on the active layer.
+
+### Changed
+
+- Reduce allocations when matching ordered combos and processing timers
+  for gestures that have already completed.
+
 ## 0.6.0 – 2026-12-27
 
 ### Added

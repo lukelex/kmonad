@@ -137,7 +137,7 @@ Below is an example of a full `defcfg` block for a GNU/Linux system.
 
 # Combos
 
-Each action accepts optional settings in this order:
+Each combo action accepts optional settings in this order (unreleased):
 
 ```clojure
 (defcombo 40
@@ -492,6 +492,8 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
   bypass matching.
 
 # Buttons
+
+**Gesture and timing buttons (unreleased)**
 
 Hold `swap-hands` to exchange paired positions on the current layer.
 Example: `(swap-hands (s l) (d k) (f j))`. Unpaired keys and combos
