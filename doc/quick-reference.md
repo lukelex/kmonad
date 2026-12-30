@@ -33,7 +33,7 @@
 New to KMonad? [Start with one key](https://github.com/lukelex/kmonad/wiki/Setup).
 Use this page to check syntax for this checkout or browse the
 [annotated layout](../keymap/tutorial.kbd). For the release, use the
-[0.6.0 reference](https://github.com/lukelex/kmonad/blob/0.6.0/doc/quick-reference.md).
+[0.7.0 reference](https://github.com/lukelex/kmonad/blob/0.7.0/doc/quick-reference.md).
 
 # Defcfg
 
@@ -133,7 +133,7 @@ Below is an example of a full `defcfg` block for a GNU/Linux system.
 
 # Combos
 
-Each combo action accepts optional settings in this order (unreleased):
+Each combo action accepts optional settings in this order (since 0.7.0):
 
 ```clojure
 (defcombo 40
@@ -489,7 +489,7 @@ then the earliest declaration. Duplicate triggers in one scope are errors.
 
 # Buttons
 
-**Gesture and timing buttons (unreleased)**
+**Gesture and timing buttons (since 0.7.0)**
 
 Hold `swap-hands` to exchange paired positions on the current layer.
 Example: `(swap-hands (s l) (d k) (f j))`. Unpaired keys and combos

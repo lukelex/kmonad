@@ -12,9 +12,8 @@
   interactively.
 
   First time here? Start with https://github.com/lukelex/kmonad/wiki/Setup
-  This checkout includes unreleased aliases. Even unused aliases need to
-  parse. For release 0.6.0 use the tutorial from the matching tag:
-  https://github.com/lukelex/kmonad/blob/0.6.0/keymap/tutorial.kbd
+  Even unused aliases need to parse. For release 0.7.0 use:
+  https://github.com/lukelex/kmonad/blob/0.7.0/keymap/tutorial.kbd
 
   -------------------------------------------------------------------------- |#
 
@@ -432,7 +431,7 @@
   defsrc, even when the current layer changes what they type.
 
   To tune individual combos, try replacing the first block with this one
-  (unreleased):
+  (since 0.7.0):
 
     (defcombo 40
       (j k) esc :ordered true :term 55 :must-tap 180
@@ -1330,7 +1329,7 @@
   _    _    _              _              _    _    _    _
 )
 
-;; Gesture and timing buttons (unreleased)
+;; Gesture and timing buttons (since 0.7.0)
 ;;
 ;; `tap-dance` gives each press and the gap between presses its own timeout.
 ;; An interrupting press selects hold while down and tap while up.

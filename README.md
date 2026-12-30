@@ -252,10 +252,10 @@ Pick your platform: [Linux](doc/installation.md#linux) ·
 [Windows](doc/installation.md#windows) · [macOS](doc/installation.md#macos) ·
 [NixOS](doc/installation.md#nixos).
 
-The [0.6.0 release](https://github.com/lukelex/kmonad/releases/tag/0.6.0)
+The [0.7.0 release](https://github.com/lukelex/kmonad/releases/tag/0.7.0)
 ships source archives. Packages for upstream KMonad may lack features shown here.
 [Check your build](https://github.com/lukelex/kmonad/wiki/Versions) before using
-examples marked **unreleased**.
+examples from this fork.
 
 ## Configuration
 
