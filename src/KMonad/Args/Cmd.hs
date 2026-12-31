@@ -38,6 +38,7 @@ import Options.Applicative
 data Cmd = Cmd
   { _cfgFile   :: FilePath     -- ^ Which file to read the config from
   , _dryRun    :: Bool         -- ^ Flag to indicate we are only test-parsing
+  , _statusJson :: Bool
   , _logLvl    :: LogLevel     -- ^ Level of logging to use
   , _strtDel   :: Milliseconds -- ^ How long to wait before acquiring the input keyboard
 
@@ -81,6 +82,7 @@ cmdP :: Parser Cmd
 cmdP =
   Cmd <$> fileP
       <*> dryrunP
+      <*> switch (long "status-json" <> help "Stream panel status as JSON lines on stdout and log to stderr")
       <*> levelP
       <*> startDelayP
       <*> cmdAllowP

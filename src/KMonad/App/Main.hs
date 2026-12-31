@@ -15,6 +15,7 @@ module KMonad.App.Main
   ( -- * The entry-point to KMonad
     main
   , runApp
+  , runAppWithStatus
   )
 where
 
@@ -22,6 +23,8 @@ import KMonad.Prelude
 
 import KMonad.Args
 import KMonad.App.Types
+import qualified KMonad.App.Status as Status
+import qualified RIO.ByteString as BS
 import KMonad.Keyboard
 import KMonad.Util
 import KMonad.Model
@@ -79,10 +82,11 @@ main = getCmd >>= runCmd
 runCmd :: Cmd -> IO ()
 runCmd c = do
   hSetBuffering stdout LineBuffering
-  o <- logOptionsHandle stdout False <&> setLogMinLevel (c^.logLvl)
+  let panel = c^.statusJson
+  o <- logOptionsHandle (if panel then stderr else stdout) False <&> setLogMinLevel (c^.logLvl)
   withLogFunc o $ \f -> runRIO f $ do
     cfg <- loadConfig c
-    unless (c^.dryRun) $ startApp cfg
+    unless (c^.dryRun) $ startApp panel cfg
 
 --------------------------------------------------------------------------------
 -- $init
@@ -183,6 +187,7 @@ initAppEnv cfg = do
     { _keAppCfg  = cfg
     , _comboBindings = bindings
     , _keLogFunc = lgf
+    , _statusActive = False
     , _keySink   = snk
     , _keySource = src
 
@@ -285,13 +290,20 @@ loop = do
         Just _ -> logWarn "Unhandled release of mapped key"
 
 -- | Run KMonad using the provided configuration
-startApp :: HasLogFunc e => AppCfg -> RIO e ()
-startApp c = do
+startApp :: HasLogFunc e => Bool -> AppCfg -> RIO e ()
+startApp panel c = do
 #ifdef linux_HOST_OS
   -- Ignore SIGCHLD to avoid zombie processes.
   liftIO . void $ installHandler sigCHLD Ignore Nothing
 #endif
-  runApp c
+  if panel
+    then runAppWithStatus (\line -> BS.hPut stdout (encodeUtf8 (line <> "\n")) >> hFlush stdout) c
+    else runApp c
+
+-- | Send changes to a panel while the keyboard runs.
+runAppWithStatus :: HasLogFunc e => (Text -> IO ()) -> AppCfg -> RIO e ()
+runAppWithStatus emit c = runContT (initAppEnv c) $ \env ->
+  runRIO (env & statusActive .~ True) $ withAsync (Status.watch emit) (const loop)
 
 -- | Run the event loop with the supplied devices, without changing signal handlers.
 runApp :: HasLogFunc e => AppCfg -> RIO e ()

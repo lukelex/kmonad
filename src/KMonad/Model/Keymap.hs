@@ -20,6 +20,7 @@ module KMonad.Model.Keymap
   , layerOp
   , lookupKey
   , topLayer
+  , layerStatus
   , commitShots
   )
 where
@@ -90,8 +91,25 @@ refreshStack h = do
   base <- readIORef (h^.baseL)
   direct <- readIORef (h^.explicit)
   extra <- maybe (pure []) (fmap Shot.layers . readIORef) (h^.shots)
-  let active = if null extra then direct else extra <> filter (`notElem` extra) direct
-  modifyIORef' (h^.stack) (Ls.stack .~ Rules.derive (h^.derived) base active)
+  modifyIORef' (h^.stack) (Ls.stack .~ effectiveLayers h base direct extra)
+
+effectiveLayers :: Keymap -> LayerTag -> [LayerTag] -> [LayerTag] -> [LayerTag]
+effectiveLayers h base direct extra = Rules.derive (h^.derived) base active
+  where active = if null extra then direct else extra <> filter (`notElem` extra) direct
+
+-- Panel sampling runs outside the input loop. Expire a copy of the shots;
+-- writing back here could overwrite a concurrent key press.
+layerStatus :: MonadIO m => Keymap -> m (LayerTag, [LayerTag], [LayerTag])
+layerStatus h = do
+  base <- readIORef (h^.baseL)
+  direct <- readIORef (h^.explicit)
+  pinned <- readIORef (h^.locks)
+  current <- case h^.shots of
+    Nothing -> pure Shot.initial
+    Just ref -> Shot.expire <$> clock <*> readIORef ref
+  let active = effectiveLayers h base direct (Shot.layers current)
+      locked n = M.member n pinned || n `elem` Shot.lockedLayers current
+  pure (base, active, filter locked active)
 
 clock :: MonadIO m => m Word64
 clock = (`div` 1000000) <$> liftIO getMonotonicTimeNSec

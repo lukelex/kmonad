@@ -20,6 +20,10 @@ spec = do
       config = "(defsrc a s d f g h j k z) (deflayer base (macro-record 1) (macro-stop) " <>
                "(macro-play 1) (macro-record 2) (macro-play 2) lsft j k z)"
       run text input = checkApp text (map Right (keys input))
+  it "reports recording only while writing a macro" $ do
+    let (writing,_,_) = O.macro (D.Record 1) O.emptyOutput
+        (saved,_,_) = O.macro D.Stop writing
+    map O.recording [O.emptyOutput,writing,saved] `shouldBe` [False,True,False]
   it "rejects invalid slots and options" $
     forM_ ["macro-record 0","macro-record 3","macro-play 12","macro-play 1 :timed x"] $ \body ->
       isLeft (parseTokens ("(defalias x (" <> body <> "))")) `shouldBe` True

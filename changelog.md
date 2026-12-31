@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Stream active layers, layer locks, Key Lock and macro recording status
+  to a desktop panel with `--status-json`.
 - Refer to compose characters by name, e.g. `(unicode EuroSign)` for `€`,
   and define shifted pairs with `(unicode eacute Eacute)`.
 - Toggle runtime modifier swaps with `magic-swap`.

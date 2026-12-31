@@ -262,6 +262,7 @@ examples from this fork.
 - [Remap your first key](https://github.com/lukelex/kmonad/wiki/Setup) and [build a navigation layer](https://github.com/lukelex/kmonad/wiki/Build-your-layout).
 - [Find a feature](https://github.com/lukelex/kmonad/wiki/Feature-Guide) or [look up a keycode](https://github.com/lukelex/kmonad/wiki/Keycodes).
 - Read the [annotated layout](keymap/tutorial.kbd) and [quick reference](doc/quick-reference.md) for this checkout.
+- [Show layers, locks and recording status in a desktop panel](doc/panel-status.md) (unreleased).
 - Browse [community configurations](https://github.com/kmonad/kmonad-contrib). Review commands and device settings before running someone else's file.
 
 Want to add your own keyboard configuration to [kmonad-contrib]? Just

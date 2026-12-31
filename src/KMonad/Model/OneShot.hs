@@ -1,7 +1,7 @@
 -- | One entry per target. Taps arm on release, holds survive multiple
 -- strokes, and a second unused tap pins the target until tapped again.
 module KMonad.Model.OneShot
-  ( Target(..), Event(..), Shots, initial, update, expire, commit, layers, timed ) where
+  ( Target(..), Event(..), Shots, initial, update, expire, commit, layers, lockedLayers, timed ) where
 
 import KMonad.Keyboard
 import KMonad.Prelude hiding (Down)
@@ -52,6 +52,9 @@ update now event state = case event of
 -- Layer order is newest first. Modifier presses follow activation order.
 layers :: Shots -> [LayerTag]
 layers (Shots xs) = [n | (Layer n,_) <- xs]
+
+lockedLayers :: Shots -> [LayerTag]
+lockedLayers (Shots xs) = [n | (Layer n,Locked) <- xs]
 
 commit :: Word64 -> Shots -> (Shots,[Keycode])
 commit now state = (Shots (mapMaybe consume xs),reverse [k | (Mod k,_) <- xs])

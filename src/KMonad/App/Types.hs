@@ -12,7 +12,7 @@ where
 import KMonad.Prelude
 import GHC.Clock (getMonotonicTimeNSec)
 
-import UnliftIO.Process (CreateProcess(close_fds), createProcess_, shell)
+import UnliftIO.Process (CreateProcess(close_fds, std_out), StdStream(..), createProcess_, shell)
 
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
@@ -85,6 +85,7 @@ data AppEnv = AppEnv
 
     -- General IO
   , _keLogFunc  :: LogFunc
+  , _statusActive :: Bool
   , _keySink    :: KeySink
   , _keySource  :: KeySource
 
@@ -310,14 +311,16 @@ instance (HasAppEnv e, HasAppCfg e, HasLogFunc e) => MonadKIO (RIO e) where
     f <- view allowCmd
     if f then do
       logInfo $ "Running command: " <> display t
-      spawnCommand . unpack $ t
+      panel <- view statusActive
+      spawnCommand panel (unpack t)
     else
       logInfo $ "Received but not running: " <> display t
    where
-    spawnCommand :: MonadIO m => String -> m ()
-    spawnCommand cmd = void $ createProcess_ "spawnCommand"
+    spawnCommand :: MonadIO m => Bool -> String -> m ()
+    spawnCommand panel cmd = void $ createProcess_ "spawnCommand"
       (shell cmd){ -- We don't want the child process to inherit things like
                    -- our keyboard grab (this would, for example, make it
                    -- impossible for a command to restart KMonad).
                    close_fds   = True
+                 , std_out = if panel then UseHandle stderr else Inherit
                  }
