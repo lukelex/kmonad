@@ -22,9 +22,9 @@ spec = do
   it "writes signed axes, button codes and SYN_REPORT boundaries" $
     checkFrames `shouldReturn` 0
 #endif
-  let right = P.Move P.Rightward 2
-      left = P.Move P.Leftward 2
-      up = P.Move P.Upward 3
+  let right = P.Move P.Rightward 2 12
+      left = P.Move P.Leftward 2 12
+      up = P.Move P.Upward 3 12
       button = P.Click P.Primary
       push a = fst . P.change Press a
       run delay text events expected = do
@@ -37,8 +37,14 @@ spec = do
              "(mouse-scroll down) (mouse-move right :speed 2) k z)"
   it "rejects invalid speeds, buttons and directions" $
     forM_ ["mouse-move left :speed 0","mouse-move up :speed 65","mouse-move up :speed 18446744073709551617",
+           "mouse-move up :accel 1001","mouse-scroll up :interval 0",
            "mouse-move diagonal","mouse-scroll middle","mouse-button down"] $ \body ->
       isLeft (parseTokens ("(defalias x (" <> body <> "))")) `shouldBe` True
+  it "keeps precision movement constant while accelerating and scrolling independently" $ do
+    let held = foldr push P.initial [P.Move P.Rightward 1 0, P.Move P.Upward 2 2, P.Scroll P.Upward 3]
+        frames = map (snd . P.tick) (iterate (fst . P.tick) held)
+    take 3 frames `shouldBe` [[P.Motion 1 (-2)],[P.Motion 1 (-4)],[P.Motion 1 (-4),P.Wheel 0 1]]
+    take 1 (drop 299 frames) `shouldBe` [[P.Motion 1 (-8),P.Wheel 0 1]]
   it "accelerates to a bounded speed and resets after release" $ do
     let held = push right P.initial
         frames = map (snd . P.tick) (iterate (fst . P.tick) held)
@@ -58,7 +64,7 @@ spec = do
     extra <> removed `shouldBe` []
     snd (P.tick remaining) `shouldBe` [P.Motion 4 0]
   it "repeats both wheel axes every six ticks without drift" $ do
-    let held = push (P.Scroll P.Leftward) (push (P.Scroll P.Upward) P.initial)
+    let held = push (P.Scroll P.Leftward 6) (push (P.Scroll P.Upward 6) P.initial)
     take 120 (map (snd . P.tick) (iterate (fst . P.tick) held))
       `shouldBe` concat (replicate 20 (replicate 5 [] <> [[P.Wheel (-1) 1]]))
   it "balances arbitrary overlapping claims and ignores unmatched releases" $ property $ \flags ->

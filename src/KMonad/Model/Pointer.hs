@@ -10,7 +10,7 @@ import qualified RIO.Map as M
 
 data Direction = Leftward | Rightward | Upward | Downward deriving (Eq,Ord,Show,Data)
 data Button = Primary | Secondary | Middle deriving (Eq,Ord,Show,Enum,Data)
-data Action = Move Direction Int | Scroll Direction | Click Button deriving (Eq,Ord,Show)
+data Action = Move Direction Int Int | Scroll Direction Int | Click Button deriving (Eq,Ord,Show)
 data Event = Motion Int Int | Wheel Int Int | ButtonEvent Button Switch deriving (Eq,Show)
 
 -- Reference count and elapsed ticks, saturated at full speed.
@@ -43,19 +43,22 @@ change sw a s = case (sw,M.lookup a s) of
 
 tick :: State -> (State,[Event])
 tick s = (next,frame next)
-  -- After 36 ticks the speed is constant. Cycle over one wheel period
-  -- from there to avoid an unbounded counter on long holds.
-  where next = M.map (\(n,t) -> (n,if t == 41 then 36 else t+1)) s
+  where
+    next = M.mapWithKey advance s
+    advance action (n,t) = (n,case action of
+      Move _ _ ramp -> min (3 * ramp) (t+1)
+      Scroll _ interval -> if t+1 >= interval then 0 else t+1
+      Click _ -> 0)
 
 frame :: State -> [Event]
 frame s = [Motion x y | x /= 0 || y /= 0] <> [Wheel h v | h /= 0 || v /= 0]
   where
     (x,y,h,v) = M.foldlWithKey' add (0,0,0,0) s
     add (a,b,c,d) action (_,t) = case action of
-      Move dir speed ->
-        let (dx,dy) = vector dir (speed * (1 + min 3 (t `div` 12)))
+      Move dir speed ramp ->
+        let (dx,dy) = vector dir (speed * (1 + t `div` max 1 ramp))
         in (a+dx,b+dy,c,d)
-      Scroll dir | t `mod` 6 == 0 ->
+      Scroll dir _ | t == 0 ->
         let (dx,dy) = vector dir 1 in (a,b,c+dx,d-dy)
       _ -> (a,b,c,d)
     vector Leftward n = (-n,0)

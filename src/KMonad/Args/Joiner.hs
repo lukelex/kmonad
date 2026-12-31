@@ -527,8 +527,8 @@ joinButton ns als =
     KMacroStop -> ret $ onPress (dynamicMacro Macro.Stop)
     KAutocorrectToggle -> ret $ onPress (autocorrect AC.Toggle)
     KAutocorrectUndo -> ret $ onPress (autocorrect AC.Undo)
-    KMouseMove dir speed -> ret $ mouse (P.Move dir speed)
-    KMouseScroll dir -> ret $ mouse (P.Scroll dir)
+    KMouseMove dir speed ramp -> ret $ mouse (P.Move dir speed ramp)
+    KMouseScroll dir interval -> ret $ mouse (P.Scroll dir interval)
     KMouseButton b -> ret $ mouse (P.Click b)
     KOneShotMod k ms
       | O.modifier k -> ret (oneShot (Shot.Mod k) ms)

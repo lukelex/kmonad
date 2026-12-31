@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Tune pointer acceleration with `:accel` (zero for constant speed) and
+  wheel repetition with `:interval`.
+
 - Refer to compose characters by name, for example `(unicode EuroSign)` for `€`.
 
 ## 0.7.0 – 2026-12-30

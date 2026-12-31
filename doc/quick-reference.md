@@ -239,9 +239,12 @@ Backspace has a different meaning.
   relative step. Set `:speed` to 1–64 units per step (default 3). A hold
   repeats about every 16 ms, increasing by the base speed every 12 ticks
   up to four times that speed. The OS may apply additional acceleration.
-  Hold two directions to move diagonally.
+  Set `:accel` after `:speed` to change the ticks per speed increase (1–1000).
+  Zero disables acceleration: `(mouse-move left :speed 1 :accel 0)` moves
+  one unit per tick. Hold two directions to move diagonally.
 - `mouse-scroll` takes the same directions. A tap sends one wheel step;
-  holding repeats every six ticks. Horizontal scrolling depends on the app.
+  holding repeats every six ticks by default. Set `:interval` to 1–1000 ticks,
+  e.g. `(mouse-scroll up :interval 3)`. Horizontal scrolling depends on the app.
 - `mouse-button` accepts `left`, `right` or `middle`. Hold to drag.
   Two bindings for the same button share a hold until both are released.
 

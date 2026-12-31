@@ -371,8 +371,9 @@ keywordButtons =
   , (,) "macro-stop"               $ pure KMacroStop
   , (,) "autocorrect-toggle"        $ pure KAutocorrectToggle
   , (,) "autocorrect-undo"          $ pure KAutocorrectUndo
-  , (,) "mouse-move"               $ KMouseMove <$> direction <*> (fromMaybe 3 <$> optarg'P "speed" speed)
-  , (,) "mouse-scroll"             $ KMouseScroll <$> direction
+  , (,) "mouse-move" $ KMouseMove <$> direction <*> pointerArg "speed" 3 1 64
+                                              <*> pointerArg "accel" 12 0 1000
+  , (,) "mouse-scroll" $ KMouseScroll <$> direction <*> pointerArg "interval" 6 1 1000
   , (,) "mouse-button"             $ KMouseButton <$> choice
       [keyword' "left" P.Primary,keyword' "right" P.Secondary,keyword' "middle" P.Middle]
   , (,) "one-shot-mod"             $ KOneShotMod <$> keycodeP <*> shotTimeout
@@ -434,10 +435,10 @@ keywordButtons =
   slot = keyword' "1" 1 <|> keyword' "2" 2
   direction = choice [keyword' "left" P.Leftward,keyword' "right" P.Rightward,
                       keyword' "up" P.Upward,keyword' "down" P.Downward]
-  speed = do
+  pointerArg name fallback lo hi = fromMaybe fallback <$> optarg'P name (do
     n <- terminated L.decimal :: Parser Integer
-    when (n < 1 || n > 64) $ fail "Mouse speed must be 1 to 64"
-    pure (fromInteger n)
+    when (n < lo || n > hi) $ fail $ unpack name <> " must be " <> show lo <> " to " <> show hi
+    pure (fromInteger n))
   shotTimeout = fromMaybe 5000 <$> optarg'P "timeout" (do
     ms <- terminated L.decimal :: Parser Integer
     when (ms > 60000) $ fail "One-shot timeout must be 0 to 60000 ms"

@@ -71,8 +71,8 @@ data DefButton
   | KMacroStop
   | KAutocorrectToggle
   | KAutocorrectUndo
-  | KMouseMove P.Direction Int
-  | KMouseScroll P.Direction
+  | KMouseMove P.Direction Int Int
+  | KMouseScroll P.Direction Int
   | KMouseButton P.Button
   | KOneShotMod Keycode Word64
   | KOneShotLayer LayerTag Word64
