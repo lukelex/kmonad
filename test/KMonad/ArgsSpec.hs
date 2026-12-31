@@ -16,6 +16,11 @@ import Test.Hspec
 spec :: Spec
 spec = do
   describe "text" $ do
+    it "preserves text across escapes, Unicode and punctuation" $
+      parseTokens "(defalias t (text \"ab\\\"é\\\\X\\n!\"))"
+        `shouldBe` parseTokens "(defalias t (text \"\\97\\98\\34\\233\\92\\88\\10\\33\"))"
+    it "rejects an invalid escape after ordinary text" $
+      parseTokens "(defalias t (text \"abc\\q\"))" `shouldSatisfy` isLeft
     it "accepts printable ASCII, escapes and compose characters" $
       parseTokens ("(defalias t (text " <> pack (show ([' '..'~'] <> "\n\té")) <> " :delay 5))")
         `shouldSatisfy` isRight

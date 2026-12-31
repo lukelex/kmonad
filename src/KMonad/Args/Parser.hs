@@ -166,7 +166,11 @@ numP = terminated L.decimal
 
 -- | Parse text with escaped characters between double quotes.
 textP :: Parser Text
-textP = lexeme $ char '"' >> pack <$> manyTill L.charLiteral (char '"')
+textP = lexeme $ char '"' >> T.concat <$> manyTill chunkP (char '"')
+  where
+    -- Leave escapes, control characters and Unicode to the original lexer.
+    chunkP = takeWhile1P Nothing ordinary <|> (T.singleton <$> L.charLiteral)
+    ordinary c = c >= ' ' && c <= '~' && c /= '"' && c /= '\\'
 
 -- | Parse a variable reference
 derefP :: Parser Text
@@ -329,12 +333,13 @@ textButtonP = do
   stroke layout c
     | Just b <- M.lookup c layout = pure b
     | Just b <- lookup c special = pure b
-    | Just b <- lookup (T.singleton c) shiftedNames = pure b
+    | Just b <- M.lookup c shiftedTable = pure b
     | Just k <- M.lookup (T.singleton c) keycodeNames = pure (KEmit k)
     | Just entry <- M.lookup c composeButtons = KComposeSeq <$> composeEntry entry
     | otherwise = fail $ "No text mapping for " <> show c
   special = [(' ',KEmit KeySpace),('\n',KEmit KeyEnter),('\t',KEmit KeyTab),
              ('_',shifted KeyMinus),('(',shifted Key9),(')',shifted Key0)]
+  shiftedTable = M.fromList [(c,b) | (name,b) <- shiftedNames, [c] <- [unpack name]]
 
 -- | Compose-key sequence
 composeSeqP :: Parser [DefButton]

@@ -228,6 +228,14 @@ main = do
     run "active" $ do
       replicateM_ 4 $ H.register hooks (Hook Nothing (const (pure NoCatch)))
       void $ pullESrc (H.pull hooks)
+    when (null args || "literal" `elem` args) $ lift $ do
+      let literal = T.replicate 128 "The quick brown fox jumps over the lazy dog! "
+      src <- newIORef ("(defalias t (text \"" <> literal <> "\"))")
+      replicateM_ 500 $ do
+        t <- readIORef src
+        case parseTokens t of
+          Right [A.KDefAlias [(_,A.KText bs _)]] | length bs == T.length literal -> pure ()
+          _ -> throwString "incorrect literal parse"
     let parseRow name row = when (null args || name `elem` args) $ lift $ do
           input <- newIORef ("(deflayer base " <> T.unwords (replicate 64 row) <> ")")
           replicateM_ 500 $ do
