@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 - Select overlays by focused application with `--app-layer` and a focus
   reporter. A helper for Sway and i3 is included.
 - Save the base layer and tapping-term offset across restarts with `--state-file`.
+
+## 0.8.0 – 2026-12-31
+
+### Added
+
 - Refer to compose characters by name, e.g. `(unicode EuroSign)` for `€`,
   and define shifted pairs with `(unicode eacute Eacute)`.
 - Toggle runtime modifier swaps with `magic-swap`.

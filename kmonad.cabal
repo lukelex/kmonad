@@ -2,7 +2,7 @@ cabal-version: 2.2
 
 name:           kmonad
 category:       Application
-version:        0.7.0
+version:        0.8.0
 synopsis:       Advanced keyboard remapping utility
 author:         David Janssen
 maintainer:     janssen.dhj@gmail.com

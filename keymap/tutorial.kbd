@@ -12,8 +12,8 @@
   interactively.
 
   First time here? Start with https://github.com/lukelex/kmonad/wiki/Setup
-  Even unused aliases need to parse. For release 0.7.0 use:
-  https://github.com/lukelex/kmonad/blob/0.7.0/keymap/tutorial.kbd
+  Even unused aliases need to parse. For release 0.8.0 use:
+  https://github.com/lukelex/kmonad/blob/0.8.0/keymap/tutorial.kbd
 
   -------------------------------------------------------------------------- |#
 
