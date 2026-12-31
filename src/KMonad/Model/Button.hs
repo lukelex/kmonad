@@ -72,6 +72,8 @@ module KMonad.Model.Button
   , leader
   , retroTap
   , tapMacro
+  , textMacro
+  , unicodePair
   , tapMacroRelease
   , steppedButton
   , stickyKey
@@ -184,8 +186,8 @@ repeatButton :: O.Repeat -> Button
 repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kind)
 
 -- | Toggle capitalization until the next word boundary or idle timeout.
-capsWord :: Word64 -> Button
-capsWord ms = onPress (toggleCapsWord ms)
+capsWord :: O.WordOptions -> Button
+capsWord opts = onPress (toggleCapsWord opts)
 
 mouse :: P.Action -> Button
 mouse a = mkButton (pointerAction Press a) (pointerAction Release a)
@@ -657,6 +659,12 @@ dance ms fallback count final held = onPress' fallback $ do
 -- last button is only released when the tapMacro itself is released.
 tapMacro :: [Button] -> Button
 tapMacro = macroWith press
+
+textMacro :: [Button] -> Button
+textMacro = macroWith tap
+
+unicodePair :: Button -> Button -> Button
+unicodePair plain upper = onPress $ composePair (tap plain) (tap upper)
 
 -- | Create a 'Button' that performs a series of taps on press,
 -- except for the last Button, which is tapped on release.

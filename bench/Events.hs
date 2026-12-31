@@ -60,6 +60,8 @@ instance Action.MonadK Probe where
   startLeader _ = error "unexpected leader"
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected caps word"
+  magicSwap _ _ = error "unexpected modifier swap"
+  composePair _ _ = error "unexpected Unicode pair"
   dynamicMacro _ = error "unexpected macro command"
   autocorrect _ = error "unexpected autocorrect"
   pointerAction _ _ = error "unexpected pointer action"
@@ -119,7 +121,12 @@ main = do
           let row = map (A.LButton . button) codes
           tokens <- newIORef (config : source : [A.KDefLayer (A.DefLayer n row) | n <- rows])
           replicateM_ 20 $ do
-            km <- A._km <$> (readIORef tokens >>= joinConfigIO)
+            cfg <- readIORef tokens >>= joinConfigIO
+            -- Force feature detection even when no device is acquired.
+            when (or [A._needsHistory cfg,A._needsFlow cfg,A._needsQuickTap cfg,A._needsSwap cfg,
+                      A._needsKeyLock cfg,A._needsLeader cfg,A._needsOneShot cfg]) $
+              throwString "unexpected feature in join workload"
+            let km = A._km cfg
             check km
             counter <- newIORef 0
             let Probe exercise = forM_ (km^.L.items) $ \b -> Action.runAction (b^.tapAction)
@@ -226,6 +233,14 @@ main = do
     run "active" $ do
       replicateM_ 4 $ H.register hooks (Hook Nothing (const (pure NoCatch)))
       void $ pullESrc (H.pull hooks)
+    when (null args || "literal" `elem` args) $ lift $ do
+      let literal = T.replicate 128 "The quick brown fox jumps over the lazy dog! "
+      src <- newIORef ("(defalias t (text \"" <> literal <> "\"))")
+      replicateM_ 500 $ do
+        t <- readIORef src
+        case parseTokens t of
+          Right [A.KDefAlias [(_,A.KText bs _)]] | length bs == T.length literal -> pure ()
+          _ -> throwString "incorrect literal parse"
     let parseRow name row = when (null args || name `elem` args) $ lift $ do
           input <- newIORef ("(deflayer base " <> T.unwords (replicate 64 row) <> ")")
           replicateM_ 500 $ do

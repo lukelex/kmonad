@@ -63,6 +63,7 @@ loadConfig cmd = do
     , _layerRulesCfg = _layerRules cgt
     , _oneShotEnabled = _needsOneShot cgt
     , _autocorrectCfg = _corrections cgt
+    , _repeatIgnoreCfg = _repeatIgnore cgt
     }
 
 

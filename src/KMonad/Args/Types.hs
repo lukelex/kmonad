@@ -47,6 +47,7 @@ import qualified KMonad.Model.Override as Override
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Pointer as P
 import qualified KMonad.Model.Autocorrect as AC
+import qualified KMonad.Model.Output as O
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -65,14 +66,15 @@ data DefButton
   | KEmit Keycode                          -- ^ Emit a keycode
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
-  | KCapsWord Word64
+  | KCapsWord O.WordOptions
+  | KMagicSwap Keycode Keycode
   | KMacroRecord Int
   | KMacroPlay Int Bool
   | KMacroStop
   | KAutocorrectToggle
   | KAutocorrectUndo
-  | KMouseMove P.Direction Int
-  | KMouseScroll P.Direction
+  | KMouseMove P.Direction Int Int
+  | KMouseScroll P.Direction Int
   | KMouseButton P.Button
   | KOneShotMod Keycode Word64
   | KOneShotLayer LayerTag Word64
@@ -116,10 +118,12 @@ data DefButton
   | KAroundImplicit DefButton DefButton    -- ^ Wrap 1 button around another
   | KAroundNextTimeout Int DefButton DefButton
   | KTapMacro [DefButton] (Maybe Int)
+  | KText [DefButton] (Maybe Int)
     -- ^ Sequence of buttons to tap, possible delay between each press
   | KTapMacroRelease [DefButton] (Maybe Int)
     -- ^ Sequence of buttons to tap, tap last on release, possible delay between each press
   | KComposeSeq [DefButton]                -- ^ Compose-key sequence
+  | KUnicodePair DefButton DefButton
   | KPause Milliseconds                    -- ^ Pause for a period of time
   | KLayerDelay Int LayerTag               -- ^ Switch to a layer for a period of time
   | KLayerNext LayerTag                    -- ^ Perform next button in different layer
@@ -169,6 +173,7 @@ data CfgToken = CfgToken
   , _layerRules :: Rules.Rules
   , _needsOneShot :: Bool
   , _corrections :: Maybe AC.State
+  , _repeatIgnore :: [Keycode]
   }
 makeClassy ''CfgToken
 
@@ -270,6 +275,7 @@ data KExpr
   | KDefHands [Keycode] [Keycode]
   | KDefTri LayerTag LayerTag LayerTag
   | KDefAutocorrect (Maybe Text) [Keycode] [(Text,Text)]
+  | KDefRepeat [Keycode]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

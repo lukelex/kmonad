@@ -194,7 +194,9 @@ class MonadKIO m => MonadK m where
   hasModifier :: m Bool
   hasModifier = pure False
   repeatStroke :: Switch -> O.Repeat -> m ()
-  toggleCapsWord :: Word64 -> m ()
+  toggleCapsWord :: O.WordOptions -> m ()
+  magicSwap :: Keycode -> Keycode -> m ()
+  composePair :: m () -> m () -> m ()
   dynamicMacro :: Macro.Command -> m ()
   autocorrect :: AC.Command -> m ()
   pointerAction :: Switch -> P.Action -> m ()

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ## Unreleased
 
+### Added
+
+- Refer to compose characters by name, e.g. `(unicode EuroSign)` for `€`,
+  and define shifted pairs with `(unicode eacute Eacute)`.
+- Toggle runtime modifier swaps with `magic-swap`.
+- Start or stop Caps Word explicitly and customize plain and shifted continuation keys.
+- Exclude keys and modifiers from Repeat history with `defrepeat :ignore`.
+- Type literal strings with `(text "Hello!")`, optional inter-character
+  delays and per-character host layout overrides.
+- Tune pointer acceleration with `:accel` (zero for constant speed) and
+  wheel repetition with `:interval`.
+
+### Performance
+
+- Speed up configuration loading by parsing quoted text in chunks and
+  checking nested buttons for runtime features in one pass.
+
 ## 0.7.0 – 2026-12-30
 
 ### Added

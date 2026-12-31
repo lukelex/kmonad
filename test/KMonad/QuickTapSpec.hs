@@ -18,6 +18,9 @@ spec = do
       repeated = chord KeyBackspace
       gapTest dt = checkApp base (timed 100 (tap KeyA) <> timed (100+dt) (chord KeyA))
         (back <> if dt < 150 then repeated else shortcut)
+  it "taps the entire literal using host layout overrides before release" $
+    run "(defsrc a j z) (deflayer base (text \"z Z\" :layout ((\"z\" y) (\"Z\" S-y))) j z)"
+      (chord KeyA) (tap KeyY <> tap KeySpace <> [mkPress KeyLeftShift] <> tap KeyY <> [mkRelease KeyLeftShift] <> tap KeyJ)
   it "adjusts future holds and restores configured times" $
     checkApp "(defsrc a b j z) (deflayer base (tapping-term-dec 499) (tapping-term-reset) (tap-hold 500 x lctl) z)"
       (map Right (tap KeyA <> [mkPress KeyJ]) <> [Left (mkPress KeyLeftCtrl)] <>

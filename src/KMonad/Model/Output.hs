@@ -2,6 +2,9 @@
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
+  , withRepeatIgnore
+  , shiftDown
+  , WordOptions(..), WordActivation(..), defaultWord
   , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
 import KMonad.Keyboard
@@ -14,15 +17,23 @@ import qualified RIO.List as L
 
 data Repeat = Same | Alternate (Map Keycode Keycode)
 
+data WordActivation = ToggleWord | StartWord | StopWord deriving (Eq,Show,Data)
+data WordOptions = WordOptions Word64 WordActivation [Keycode] [Keycode] deriving (Eq,Show,Data)
+
+defaultWord :: Word64 -> WordOptions
+defaultWord ms = WordOptions ms ToggleWord [] []
+
 data Intent
   = Stroke KeyEvent
   | Raw KeyEvent
   | Begin KeyEvent Repeat
   | End KeyEvent
-  | CapsWord Word64
+  | CapsWord WordOptions
+  | BeginCompose
+  | EndCompose Output
   | Correct AC.Command
 
-data WordMode = WordMode !Word64 !Word64 -- idle interval and last activation (ms)
+data WordMode = WordMode !WordOptions !Word64
 
 data Output = Output
   { held :: !(Set Keycode)
@@ -37,10 +48,14 @@ data Output = Output
   , lastTyping :: !(Maybe Word64)
   , deck :: !D.Deck
   , corrections :: !(Maybe AC.State)
+  , repeatExcluded :: !(Set Keycode)
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing S.empty
+
+withRepeatIgnore :: [Keycode] -> Output -> Output
+withRepeatIgnore ks s = s { repeatExcluded = S.fromList ks }
 
 withCorrections :: Maybe AC.State -> Output -> Output
 withCorrections plan s = s { corrections = plan }
@@ -78,6 +93,12 @@ needsTime _ _ = False
 
 isShift :: Keycode -> Bool
 isShift k = k == KeyLeftShift || k == KeyRightShift
+
+heldShifts :: Output -> [Keycode]
+heldShifts state = filter (down state) [KeyLeftShift,KeyRightShift]
+
+shiftDown :: Output -> Bool
+shiftDown = not . null . heldShifts
 
 -- Keep capture time separate from Caps Word's wall clock. A deferred tap
 -- still belongs to the press that initiated it.
@@ -152,6 +173,8 @@ corrected now intent state = case corrections state of
     Raw _ -> reset
     Begin{} -> reset
     End{} -> reset
+    BeginCompose -> reset
+    EndCompose{} -> reset
     Stroke e | isPress e ->
       let k = e^.keycode
           idle = held next == S.singleton k && null (claims next)
@@ -191,18 +214,33 @@ awaiting token = D.awaiting token . deck
 resolveStroke :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
 resolveStroke now intent state = case intent of
   Correct _ -> (state,[])
-  CapsWord ms -> setShifted S.empty state { wordMode = case current of
-    Nothing -> Just (WordMode ms now)
-    Just _ -> Nothing }
+  -- Both halves run synchronously on the input loop. Hide Shift ownership
+  -- while tapping the sequence, including claims from Repeat or Caps Word.
+  -- Keep the updated macro deck so recording includes the entire sequence.
+  BeginCompose ->
+    (state { held = S.filter (not . isShift) (held state)
+           , modifiers = filter (not . isShift) (modifiers state)
+           , claims = M.delete KeyLeftShift (M.delete KeyRightShift (claims state))
+           , shifted = S.empty, wordMode = Nothing }
+    ,map mkRelease (heldShifts state))
+  EndCompose before ->
+    (before { deck = deck state },map mkPress (heldShifts before))
+  CapsWord opts@(WordOptions _ activation _ _) ->
+    let activeWord = activation == StartWord || (activation == ToggleWord && isNothing current)
+    in if activeWord then (state { wordMode = Just (WordMode opts now) },[])
+       else setShifted S.empty state { wordMode = Nothing }
   Stroke e | isPress e, isJust (wordMode state) ->
     let k = e^.keycode
         mode = do
-          WordMode ms _ <- current
-          guard (continues k && all isShift (modifiers state))
-          pure (WordMode ms now)
+          WordMode opts@(WordOptions _ _ plain upper) _ <- current
+          guard ((continues k || elem k plain || elem k upper) && all isShift (modifiers state))
+          pure (WordMode opts now)
+        shouldShift = case mode of
+          Just (WordMode (WordOptions _ _ plain upper) _) -> elem k upper || (capitalize k && notElem k plain)
+          Nothing -> False
         keys | isNothing mode = S.empty
              | isShift k = shifted state
-             | capitalize k = S.insert k (shifted state)
+             | shouldShift = S.insert k (shifted state)
              | otherwise = S.empty
         (prepared,before) = setShifted keys state { wordMode = mode }
         (next,out) = observe True e prepared
@@ -229,7 +267,7 @@ resolveStroke now intent state = case intent of
     _ -> (state,[])
   where
     current = do
-      mode@(WordMode ms start) <- wordMode state
+      mode@(WordMode (WordOptions ms _ _ _) start) <- wordMode state
       guard (ms == 0 || now - start < ms)
       pure mode
     ordinary remember e
@@ -250,10 +288,11 @@ observe remember e state =
           keys | shared = held state
                | isPress e = S.insert k (held state)
                | otherwise = S.delete k (held state)
-          saved | remember && isPress e && not (modifier k) =
+          saved | remember && isPress e && not (modifier k) && keep k =
                     let extras = [KeyLeftShift | S.member k (shifted state)]
-                        snapshot = reverse (L.nub (extras <> modifiers state))
+                        snapshot = reverse (L.nub (filter keep (extras <> modifiers state)))
                     in snapshot `seq` Just (k,snapshot)
                 | otherwise = history state
+          keep key = not (S.member key (repeatExcluded state))
       in (state { held = keys, modifiers = mods, history = saved },
           [e | not shared && M.notMember k (claims state)])

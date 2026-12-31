@@ -72,6 +72,7 @@ data AppCfg = AppCfg
   , _layerRulesCfg :: Rules.Rules
   , _oneShotEnabled :: Bool
   , _autocorrectCfg :: Maybe AC.State
+  , _repeatIgnoreCfg :: [Keycode]
   }
 makeClassy ''AppCfg
 
@@ -156,6 +157,16 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
+  magicSwap a b = view overrideState >>= mapM_ (`modifyIORef'` Override.toggleSwap a b)
+  composePair plain upper = view outputState >>= \case
+    Nothing -> throwString "Unicode pairs require output tracking"
+    Just ref -> do
+      before <- readIORef ref
+      sendOutput O.BeginCompose
+      -- The selected sequence contains its own literal Shift strokes. Do
+      -- not reroute them through held overrides or consume one-shot keys.
+      local (set overrideState Nothing) (if O.shiftDown before then upper else plain)
+      sendOutput (O.EndCompose before)
   autocorrect = sendOutput . O.Correct
   pointerAction sw a = do
     view outputState >>= mapM_ (`modifyIORef'` O.resetCorrections)
@@ -225,7 +236,7 @@ routeStroke raw owner e = view overrideState >>= \case
       then view keymap >>= Km.commitShots
       else pure []
     let route = if raw then Override.applyRaw else Override.applyWith mods
-        (next,events) = route layer source e current
+        (next,events) = route layer source (Override.remap current e) current
     writeIORef ref $! next
     mapM_ (sendOutput . kind) events
   where kind = if raw then O.Raw else O.Stroke

@@ -28,6 +28,18 @@ spec = do
       del = KeyDelete
       rule = Rule Nothing [Shift] back [] del
       around k xs = [mkPress k] <> xs <> [mkRelease k]
+  it "swaps modifiers until toggled back and preserves held releases" $
+    checkApp "(defsrc a b c z) (deflayer base (magic-swap lctl lsft) lctl lsft z)"
+      (map Right (tap KeyA <> around KeyB (tap KeyA) <> tap KeyC <> tap KeyA <> tap KeyB))
+      (tap shift <> tap ctrl <> tap ctrl)
+  it "matches overrides against swapped modifiers" $
+    checkApp ("(defsrc a b c z) (deflayer base (magic-swap lctl lsft) lctl bspc z) " <>
+              "(defoverride (shift bspc) del)")
+      (map Right (tap KeyA <> around KeyB (tap KeyC)))
+      (tap shift <> tap del <> tap shift)
+  it "rejects invalid swap pairs" $
+    forM_ ["lctl a","lsft lsft"] $ \pair ->
+      parseTokens ("(defalias x (magic-swap " <> pair <> "))") `shouldSatisfy` isLeft
   it "masks either Shift, then restores it after the replacement" $
     forM_ [shift,KeyRightShift] $ \s ->
       run [rule] (around s (tap back)) `shouldBe` tap s <> tap del <> tap s

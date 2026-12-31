@@ -239,9 +239,12 @@ Backspace has a different meaning.
   relative step. Set `:speed` to 1–64 units per step (default 3). A hold
   repeats about every 16 ms, increasing by the base speed every 12 ticks
   up to four times that speed. The OS may apply additional acceleration.
-  Hold two directions to move diagonally.
+  Set `:accel` after `:speed` to change the ticks per speed increase (1–1000).
+  Zero disables acceleration: `(mouse-move left :speed 1 :accel 0)` moves
+  one unit per tick. Hold two directions to move diagonally.
 - `mouse-scroll` takes the same directions. A tap sends one wheel step;
-  holding repeats every six ticks. Horizontal scrolling depends on the app.
+  holding repeats every six ticks by default. Set `:interval` to 1–1000 ticks,
+  e.g. `(mouse-scroll up :interval 3)`. Horizontal scrolling depends on the app.
 - `mouse-button` accepts `left`, `right` or `middle`. Hold to drag.
   Two bindings for the same button share a hold until both are released.
 
@@ -549,6 +552,14 @@ The definition of a key chord then looks like this:
 
 ## General Purpose Buttons
 
+### Magic Keys
+
+- `(magic-swap lctl lalt)` exchanges two distinct modifier keycodes until
+  tapped again or KMonad restarts. Swaps apply across layers before override
+  matching. One-shot additions and replayed output keep their saved keycodes.
+  Release both modifiers before toggling. A toggle is ignored if either is
+  held or belongs to another active pair.
+
 ### Capitalizing one word with `caps-word`
 
 Tap `(caps-word)` to start or stop capitalizing. On a US layout, typing
@@ -571,7 +582,40 @@ Timeouts are checked on the next ordinary press or toggle and never cut
 short a held key. Repeat replays the saved capitalization even after you
 toggle Caps Word off.
 
+After `:timeout`, optional arguments in order are `:mode` (`toggle`, `on`,
+or `off`), `:continue` (keep typing without adding Shift), and `:shift`
+(keep typing with Shift). For example, `(caps-word :mode on :continue (spc -)
+:shift (1))` starts or refreshes the word, leaves spaces and hyphens plain,
+and shifts `1`. Other keys retain the defaults. The lists must be disjoint
+and contain only non-modifier keycodes. Use `(caps-word :mode off)` to stop.
+
+### Literal text
+
+- `(text "Hello!\n" :delay 10)` taps each character on press, with an optional
+  delay of 0–60000 ms between characters. Use `\n` for Enter and `\t` for Tab.
+  Printable ASCII assumes a US layout. Other supported characters use compose.
+  Override individual characters with `:layout` after the optional delay:
+  `(text "yY" :layout (("y" z) ("Y" S-z)))` targets a host with Y and Z swapped.
+  Each entry maps one character to a keycode or Shift plus a keycode.
+  Held modifiers still affect the output.
+
+### Named compose characters
+
+- `(unicode NAME)` uses the same `cmp-seq` and `cmp-seq-delay` as the literal
+  character. For example, `(unicode EuroSign)` types `€` on a host with
+  compatible compose support. Use the case-sensitive names in the third column
+  of [ComposeSeq.hs](../src/KMonad/Keyboard/ComposeSeq.hs). Quote names with spaces.
+  Add a second name for a shifted pair: `(unicode eacute Eacute)` taps é
+  normally or É with either output Shift held. KMonad releases Shift around
+  the sequence and restores it afterwards. Pairs bypass override matching
+  for the compose strokes and leave Repeat history unchanged.
+
 ### Repeating keys with `repeat-key` and `alternate-repeat`
+
+Optional top-level `(defrepeat :ignore (spc lsft rsft))` keeps Space from
+replacing the previous key and drops both Shift keys from its saved modifiers.
+The original keystrokes still reach the host. Both repeat buttons share this
+history. List output keycodes, including each modifier side separately.
 
 - `(repeat-key)` holds the last ordinary output key with its original modifiers
   until you release Repeat. For example, type Ctrl+C, release both keys,

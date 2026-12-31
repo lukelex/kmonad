@@ -4,6 +4,7 @@ import KMonad.Args.Joiner (joinConfigIO)
 import KMonad.App.Main (runApp)
 import KMonad.App.Types (AppCfg(..))
 import KMonad.Keyboard
+import KMonad.Model.Output (defaultWord)
 import qualified KMonad.Util.LayerStack as L
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types
@@ -14,10 +15,34 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "text" $ do
+    it "preserves text across escapes, Unicode and punctuation" $
+      parseTokens "(defalias t (text \"ab\\\"é\\\\X\\n!\"))"
+        `shouldBe` parseTokens "(defalias t (text \"\\97\\98\\34\\233\\92\\88\\10\\33\"))"
+    it "rejects an invalid escape after ordinary text" $
+      parseTokens "(defalias t (text \"abc\\q\"))" `shouldSatisfy` isLeft
+    it "accepts printable ASCII, escapes and compose characters" $
+      parseTokens ("(defalias t (text " <> pack (show ([' '..'~'] <> "\n\té")) <> " :delay 5))")
+        `shouldSatisfy` isRight
+    it "rejects ambiguous layouts and invalid delays" $
+      forM_ [":layout ((\"ab\" a))",":layout ((\"x\" a) (\"x\" b))",":delay 60001"] $ \options ->
+        parseTokens ("(defalias t (text \"x\" " <> options <> "))") `shouldSatisfy` isLeft
+  describe "named Unicode compose sequences" $ do
+    it "resolves case-sensitive names to the same sequences as literals" $ do
+      let names = parseTokens "(deflayer base (unicode eacute) (unicode Eacute) (unicode EuroSign))"
+      names `shouldSatisfy` isRight
+      names `shouldBe` parseTokens "(deflayer base é É €)"
+    it "accepts quoted names with spaces" $
+      parseTokens "(defalias yay (unicode \"Man with arms raised\"))" `shouldSatisfy` isRight
+    it "rejects unknown names" $
+      parseTokens "(defalias euro (unicode eurosign))" `shouldSatisfy` isLeft
   describe "caps-word" $ do
     it "defaults to five seconds and allows an explicit zero timeout" $
       parseTokens "(defalias a (caps-word) b (caps-word :timeout 0))"
-        `shouldBe` Right [KDefAlias [("a",KCapsWord 5000),("b",KCapsWord 0)]]
+        `shouldBe` Right [KDefAlias [("a",KCapsWord (defaultWord 5000)),("b",KCapsWord (defaultWord 0))]]
+    it "rejects conflicting and modifier policies" $
+      forM_ [":continue (a) :shift (a)",":shift (lctl)"] $ \opts ->
+        parseTokens ("(defalias a (caps-word " <> opts <> "))") `shouldSatisfy` isLeft
     it "rejects invalid and overflowing timeouts" $
       forM_ ["-1","18446744073709551616","foo"] $ \ms ->
         parseTokens ("(defalias a (caps-word :timeout " <> ms <> "))") `shouldSatisfy` isLeft
@@ -36,6 +61,13 @@ spec = do
     it "joins scoped aliases and nested actions" $
       (isJust . _combos <$> load "(defcombo 40 :layer base (j k) @x) (defalias x (tap-hold 100 esc lctl))")
         `shouldReturn` True
+    it "collects runtime features from both a combo and its forward alias" $ do
+      c <- load ("(defcombo 40 (j k) (tap-hold 100 @x (key-lock))) " <>
+                 "(defalias x (tap-macro (repeat-key) (magic-swap lctl lalt)))")
+      _needsKeyLock c `shouldBe` True
+      _needsHistory c `shouldBe` True
+      isJust (_overridePlan c) `shouldBe` True
+      _needsOneShot c `shouldBe` False
     it "validates source membership, scope, term and duplicate rules" $ do
       load "(defcombo 40 (j a) esc)" `shouldThrow` message "Invalid defcombo: member missing from defsrc"
       load "(defcombo 40 :layer nav (j k) esc)" `shouldThrow` message "Reference to non-existent layer: nav"
@@ -133,6 +165,7 @@ spec = do
             modifyIORef' output (e:)
             when (e == mkRelease KeyZ) $ atomically $ putTMVar done ()
           let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c) (_needsHistory c) (_overridePlan c) (_needsFlow c) (_needsQuickTap c) (_needsSwap c) (_needsKeyLock c) (_needsLeader c) (_layerRules c) (_needsOneShot c) (_corrections c)
+                           (_repeatIgnore c)
           race (runApp app) (atomically $ takeTMVar done)
         result `shouldBe` Just (Right ())
         reverse <$> readIORef output `shouldReturn`

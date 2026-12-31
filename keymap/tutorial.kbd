@@ -337,6 +337,8 @@
   ;; Put @cap on a layer to try `caps-word`. Tap it, type foo-bar2, then
   ;; Space and baz. On a US layout you should see "FOO_BAR2 baz".
   cap (caps-word)
+  ;; Tap @swap to switch Left Ctrl and Left Alt. Tap again to restore them.
+  swap (magic-swap lctl lalt) ;; `magic-swap` affects future modifier presses.
 )
 
 
@@ -1250,6 +1252,17 @@
   sequences line up with KMonad: http://wincompose.info/
   This has not in any way been tested on Mac.
 
+  Use `text` to type a literal string, e.g. (text "Hello!" :delay 20).
+  To adapt the US defaults to a different host layout, map each changed
+  character to its physical key: (text "yz" :layout (("y" z) ("z" y))).
+
+  The `unicode` button accepts names: (unicode eacute) for é, (unicode Eacute) for É, or
+  (unicode EuroSign) for €. Names are case-sensitive and come from the third
+  column of src/KMonad/Keyboard/ComposeSeq.hs. Quote names containing spaces,
+  as in (unicode "Man with arms raised"). These buttons use the same
+  compose key and delay as the literal characters. For a custom name, use
+  (defalias euro (unicode EuroSign)) and put @euro in your layer.
+
   In addition to hard-coded symbols, we also provide 'uncompleted' macros. Since
   a compose-key sequence is literally just a series of keystrokes, we can omit
   the last one, and enter the sequence for 'add an umlaut' and let the user then
@@ -1260,6 +1273,8 @@
 
 (defalias
   sym (layer-toggle symbols)
+  hello (text "Hello!" :delay 20)
+  acute (unicode eacute Eacute) ;; Hold either Shift for É.
 
 )
 

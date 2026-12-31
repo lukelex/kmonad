@@ -1,7 +1,8 @@
 -- | Resolve modifier-dependent key replacements before Caps Word and
 -- repeat history. Only ordinary input strokes enter this module.
 module KMonad.Model.Override
-  ( Mod(..), Rule(..), Overrides, compile, apply, applyWith, applyRaw, scoped ) where
+  ( Mod(..), Rule(..), Overrides, compile, apply, applyWith, applyRaw, scoped
+  , toggleSwap, remap ) where
 
 import KMonad.Keyboard
 import KMonad.Model.Output (modifier)
@@ -22,7 +23,23 @@ data Overrides = Overrides
   , scoped :: !Bool
   , physical :: ![Keycode]
   , pressed :: ![Pressed]
+  , swaps :: !(Map Keycode Keycode)
   }
+
+-- A held modifier must be released under the same mapping. Keep pairs
+-- disjoint so each toggle is its own inverse.
+toggleSwap :: Keycode -> Keycode -> Overrides -> Overrides
+toggleSwap a b state
+  | a `elem` physical state || b `elem` physical state = state
+  | M.lookup a table == Just b = state { swaps = M.delete a (M.delete b table) }
+  | M.member a table || M.member b table = state
+  | otherwise = state { swaps = M.insert a b (M.insert b a table) }
+  where table = swaps state
+
+remap :: Overrides -> KeyEvent -> KeyEvent
+remap state e
+  | M.null (swaps state) = e
+  | otherwise = over keycode (\k -> M.findWithDefault k k (swaps state)) e
 
 members :: Mod -> [Keycode]
 members Shift = [KeyLeftShift,KeyRightShift]
@@ -47,7 +64,7 @@ compile rs = do
   -- then declaration order. Index once, never scan unrelated triggers.
   let priority (Rule layer mods _ _ _) = (isNothing layer,negate (length mods))
       table = M.fromListWith (flip (<>)) [(k,[r]) | r@(Rule _ _ k _ _) <- rs]
-  pure (Overrides (M.map (L.sortOn priority) table) (any hasLayer rs) [] [])
+  pure (Overrides (M.map (L.sortOn priority) table) (any hasLayer rs) [] [] M.empty)
   where
     duplicates xs = S.size (S.fromList xs) /= length xs
     hasLayer (Rule layer _ _ _ _) = isJust layer

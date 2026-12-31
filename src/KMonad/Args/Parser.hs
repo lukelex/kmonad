@@ -166,7 +166,11 @@ numP = terminated L.decimal
 
 -- | Parse text with escaped characters between double quotes.
 textP :: Parser Text
-textP = lexeme $ char '"' >> pack <$> manyTill L.charLiteral (char '"')
+textP = lexeme $ char '"' >> T.concat <$> manyTill chunkP (char '"')
+  where
+    -- Leave escapes, control characters and Unicode to the original lexer.
+    chunkP = takeWhile1P Nothing ordinary <|> (T.singleton <$> L.charLiteral)
+    ordinary c = c >= ' ' && c <= '~' && c /= '"' && c /= '\\'
 
 -- | Parse a variable reference
 derefP :: Parser Text
@@ -192,6 +196,7 @@ exprP = paren . choice $
   , sexpr "defsrc"    $ KDefSrc   <$> defsrcP
   , sexpr "deflayer"  $ KDefLayer <$> deflayerP
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
+  , sexpr "defrepeat" $ KDefRepeat <$> optargP "ignore" (paren (some keycodeP))
   , sexpr "deftri"    $ KDefTri <$> word <*> word <*> word
   , sexpr "defautocorrect" $ KDefAutocorrect <$> optarg'P "file" textP
       <*> (fromMaybe [KeySpace] <$> optarg'P "boundaries" (paren (some keycodeP)))
@@ -291,15 +296,64 @@ composeButtons = M.fromList [(c, (s, parse s)) | (s, c, _) <- ssComposed]
  where
   parse = either (const Nothing) Just . runParser (some buttonP <* eof) ""
 
+composeNames :: M.HashMap Text Char
+composeNames = M.fromList [(name, c) | (_, c, name) <- ssComposed]
+
+namedComposeP :: Parser DefButton
+namedComposeP = do
+  plain <- composeNameP
+  maybe plain (KUnicodePair plain) <$> optional composeNameP
+
+composeNameP :: Parser DefButton
+composeNameP = do
+  name <- textP <|> word
+  case M.lookup name composeNames >>= (`M.lookup` composeButtons) of
+    Nothing -> fail $ "Unknown Unicode compose name: " <> unpack name
+    Just entry -> KComposeSeq <$> composeEntry entry
+
+-- Translate once, treating punctuation as data even when it has syntax in a keymap.
+textButtonP :: Parser DefButton
+textButtonP = do
+  literal <- textP
+  gap <- optarg'P "delay" $ do
+    ms <- terminated L.decimal :: Parser Integer
+    when (ms > 60000) $ fail "Text delay must be 0 to 60000 ms"
+    pure (fromInteger ms)
+  pairs <- fromMaybe [] <$> optarg'P "layout" (paren (some (paren mapping)))
+  let layout = M.fromList pairs
+  when (M.size layout /= length pairs) $ fail "Duplicate text layout character"
+  buttons <- traverse (stroke layout) (unpack literal)
+  pure (KText buttons gap)
+ where
+  mapping = do
+    name <- textP
+    case unpack name of
+      [c] -> (c,) <$> ((string "S-" *> (shifted <$> keycodeP)) <|> (KEmit <$> keycodeP))
+      _ -> fail "Expected one layout character"
+  stroke layout c
+    | Just b <- M.lookup c layout = pure b
+    | Just b <- lookup c special = pure b
+    | Just b <- M.lookup c shiftedTable = pure b
+    | Just k <- M.lookup (T.singleton c) keycodeNames = pure (KEmit k)
+    | Just entry <- M.lookup c composeButtons = KComposeSeq <$> composeEntry entry
+    | otherwise = fail $ "No text mapping for " <> show c
+  special = [(' ',KEmit KeySpace),('\n',KEmit KeyEnter),('\t',KEmit KeyTab),
+             ('_',shifted KeyMinus),('(',shifted Key9),(')',shifted Key0)]
+  shiftedTable = M.fromList [(c,b) | (name,b) <- shiftedNames, [c] <- [unpack name]]
+
 -- | Compose-key sequence
 composeSeqP :: Parser [DefButton]
 composeSeqP = do
-  (s, buttons) <- terminated $ do
+  entry <- terminated $ do
     c <- anySingle <?> "special character"
     -- All compose characters are non-ASCII. Avoid loading the table when
     -- probing a closing delimiter at the end of an ordinary layer.
     if | not (isAscii c), Just entry <- M.lookup c composeButtons -> pure entry
        | otherwise -> fail "Unrecognized compose-char"
+  composeEntry entry
+
+composeEntry :: (Text, Maybe [DefButton]) -> Parser [DefButton]
+composeEntry (s, buttons) =
   case buttons of
     Nothing -> fail $ "Internal error: Could not parse compose sequence `" <> unpack s <> "`"
     Just b -> pure b
@@ -350,14 +404,31 @@ keywordButtons :: [(Text, Parser DefButton)]
 keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
-  , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
+  , (,) "unicode"                    namedComposeP
+  , (,) "magic-swap" $ do
+      a <- keycodeP
+      b <- keycodeP
+      unless (a /= b && Output.modifier a && Output.modifier b) $
+        fail "magic-swap requires two different modifiers"
+      pure (KMagicSwap a b)
+  , (,) "text"                       textButtonP
+  , (,) "caps-word" $ do
+      ms <- fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
+      activation <- fromMaybe Output.ToggleWord <$> optarg'P "mode"
+        (fromNamed [("on",Output.StartWord),("off",Output.StopWord),("toggle",Output.ToggleWord)])
+      plain <- fromMaybe [] <$> optarg'P "continue" (paren (some keycodeP))
+      upper <- fromMaybe [] <$> optarg'P "shift" (paren (some keycodeP))
+      when (any Output.modifier (plain <> upper) || any (`elem` plain) upper) $
+        fail "Caps Word lists require disjoint non-modifier keys"
+      pure (KCapsWord (Output.WordOptions ms activation plain upper))
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)
   , (,) "macro-stop"               $ pure KMacroStop
   , (,) "autocorrect-toggle"        $ pure KAutocorrectToggle
   , (,) "autocorrect-undo"          $ pure KAutocorrectUndo
-  , (,) "mouse-move"               $ KMouseMove <$> direction <*> (fromMaybe 3 <$> optarg'P "speed" speed)
-  , (,) "mouse-scroll"             $ KMouseScroll <$> direction
+  , (,) "mouse-move" $ KMouseMove <$> direction <*> pointerArg "speed" 3 1 64
+                                              <*> pointerArg "accel" 12 0 1000
+  , (,) "mouse-scroll" $ KMouseScroll <$> direction <*> pointerArg "interval" 6 1 1000
   , (,) "mouse-button"             $ KMouseButton <$> choice
       [keyword' "left" P.Primary,keyword' "right" P.Secondary,keyword' "middle" P.Middle]
   , (,) "one-shot-mod"             $ KOneShotMod <$> keycodeP <*> shotTimeout
@@ -419,10 +490,10 @@ keywordButtons =
   slot = keyword' "1" 1 <|> keyword' "2" 2
   direction = choice [keyword' "left" P.Leftward,keyword' "right" P.Rightward,
                       keyword' "up" P.Upward,keyword' "down" P.Downward]
-  speed = do
+  pointerArg name fallback lo hi = fromMaybe fallback <$> optarg'P name (do
     n <- terminated L.decimal :: Parser Integer
-    when (n < 1 || n > 64) $ fail "Mouse speed must be 1 to 64"
-    pure (fromInteger n)
+    when (n < lo || n > hi) $ fail $ unpack name <> " must be " <> show lo <> " to " <> show hi
+    pure (fromInteger n))
   shotTimeout = fromMaybe 5000 <$> optarg'P "timeout" (do
     ms <- terminated L.decimal :: Parser Integer
     when (ms > 60000) $ fail "One-shot timeout must be 0 to 60000 ms"
