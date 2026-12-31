@@ -61,6 +61,13 @@ spec = do
     it "joins scoped aliases and nested actions" $
       (isJust . _combos <$> load "(defcombo 40 :layer base (j k) @x) (defalias x (tap-hold 100 esc lctl))")
         `shouldReturn` True
+    it "collects runtime features from both a combo and its forward alias" $ do
+      c <- load ("(defcombo 40 (j k) (tap-hold 100 @x (key-lock))) " <>
+                 "(defalias x (tap-macro (repeat-key) (magic-swap lctl lalt)))")
+      _needsKeyLock c `shouldBe` True
+      _needsHistory c `shouldBe` True
+      isJust (_overridePlan c) `shouldBe` True
+      _needsOneShot c `shouldBe` False
     it "validates source membership, scope, term and duplicate rules" $ do
       load "(defcombo 40 (j a) esc)" `shouldThrow` message "Invalid defcombo: member missing from defsrc"
       load "(defcombo 40 :layer nav (j k) esc)" `shouldThrow` message "Reference to non-existent layer: nav"

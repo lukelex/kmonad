@@ -33,6 +33,7 @@ import qualified KMonad.Model.Autocorrect as AC
 import qualified KMonad.Model.OneShot as Shot
 import qualified KMonad.Model.Override as Override
 import qualified RIO.Map as Map
+import qualified RIO.Set as Set
 import KMonad.Util
 
 import KMonad.Args.Types
@@ -249,11 +250,9 @@ joinConfig' = do
   -- Extract the IO settings
   i  <- requiredSetting cfg "input" _SIToken >>= pickInput
   keyboard <- requiredSetting cfg "output" _SOToken >>= pickOutput
-  let pointer KMouseMove{} = True
-      pointer KMouseScroll{} = True
-      pointer KMouseButton{} = True
-      pointer _ = False
-      o | any (usesButton pointer) es =
+  let features = foldl' collectFeatures Set.empty es
+      uses feature = Set.member feature features
+      o | uses Pointer =
             fmap (\sink -> withPointer <$> sink <*> nativePointer) . keyboard
         | otherwise = keyboard
   ft <- fromMaybe False <$> optionalSetting cfg "fallthrough" _SFallThrough
@@ -269,25 +268,20 @@ joinConfig' = do
   for_ triples $ \(a,b,c) -> for_ [a,b,c] $ \name ->
     unless (S.member name (km^.L.maps)) $ throwError (MissingLayer name)
   rules' <- either (throwError . InvalidTri) pure (Rules.compile triples)
-  let control KAutocorrectToggle = True
-      control KAutocorrectUndo = True
-      control _ = False
   excluded <- case extract _KDefRepeat es of
     [] -> pure []
     [ks] -> pure ks
     _ -> throwError (DuplicateBlock "defrepeat")
   corrections <- case extract _KDefAutocorrect es of
-    [] | any (usesButton control) es -> throwError (InvalidAutocorrect "missing dictionary")
+    [] | uses CorrectionControl -> throwError (InvalidAutocorrect "missing dictionary")
        | otherwise -> pure Nothing
     [(_,stops,pairs)] -> Just <$> either (throwError . InvalidAutocorrect) pure (AC.compile stops pairs)
     _ -> throwError (DuplicateBlock "defautocorrect")
   -- One-shots share the override resolver's modifier/release ownership
   -- even when no replacement rules are configured.
-  let shots = any (usesButton isOneShot) es
-      magic KMagicSwap{} = True
-      magic _ = False
+  let shots = uses OneShot
   overrides <- case concat (extract _KDefOverride es) of
-    [] | not shots && not (any (usesButton magic) es) -> pure Nothing
+    [] | not shots && not (uses MagicSwap) -> pure Nothing
     rules -> do
       let names = S.fromList (map _layerName lys)
       for_ rules $ \(Override.Rule scope _ _ _ _) -> for_ scope $ \name ->
@@ -303,58 +297,58 @@ joinConfig' = do
     , _allow = al
     , _ksd   = ksd
     , _combos = combos'
-    , _needsHistory = isJust corrections || any (usesButton needsState) es
+    , _needsHistory = isJust corrections || uses OutputTracking
     , _corrections = corrections
     , _repeatIgnore = excluded
-    , _needsFlow = any (usesButton isFlow) es
-    , _needsQuickTap = any (usesButton isQuickTap) es
-    , _needsSwap = any (usesButton (\case KSwapHands{} -> True; _ -> False)) es
-    , _needsKeyLock = any (usesButton (\case KKeyLock -> True; _ -> False)) es
-    , _needsLeader = any (usesButton isLeader) es
+    , _needsFlow = uses FlowTap
+    , _needsQuickTap = uses QuickTap
+    , _needsSwap = uses SwapHands
+    , _needsKeyLock = uses KeyLock
+    , _needsLeader = uses Leader
     , _layerRules = rules'
     , _needsOneShot = shots
     , _overridePlan = overrides
     }
 
--- Inspect nested buttons once at configuration time. Aliases are inspected
--- at their definitions, so forward references need no special treatment.
-isFlow :: DefButton -> Bool
-isFlow (KFlowTap _ _) = True
-isFlow _ = False
+data Feature = Pointer | CorrectionControl | OneShot | MagicSwap | OutputTracking
+             | FlowTap | QuickTap | SwapHands | KeyLock | Leader
+  deriving (Eq, Ord)
 
-isQuickTap :: DefButton -> Bool
-isQuickTap KQuickTap{} = True
-isQuickTap _ = False
-
-isLeader :: DefButton -> Bool
-isLeader KLeader{} = True
-isLeader _ = False
-
-isOneShot :: DefButton -> Bool
-isOneShot KOneShotMod{} = True
-isOneShot KOneShotLayer{} = True
-isOneShot _ = False
-
-needsState :: DefButton -> Bool
-needsState KRepeat = True
-needsState KUnicodePair{} = True
-needsState (KAutoShift _ _) = True
-needsState (KAlternateRepeat _) = True
-needsState (KCapsWord _) = True
-needsState KMacroRecord{} = True
-needsState KMacroPlay{} = True
-needsState KMacroStop = True
-needsState _ = False
-
-usesButton :: (DefButton -> Bool) -> KExpr -> Bool
-usesButton predicate expr = case expr of
-  KDefAlias pairs -> any (checkButton . snd) pairs
-  KDefLayer (DefLayer _ entries) -> anyOf (each . _LButton) checkButton entries
-  KDefCombo _ _ pairs -> any (checkButton . snd) pairs
-  _ -> False
+-- Walk each button tree once and retain only the flags. Inspect aliases at
+-- their definitions so repeated references and forward references cost alike.
+collectFeatures :: Set Feature -> KExpr -> Set Feature
+collectFeatures acc expr = case expr of
+  KDefAlias pairs -> foldl' pair acc pairs
+  KDefLayer (DefLayer _ entries) -> foldlOf' (each . _LButton) button acc entries
+  KDefCombo _ _ pairs -> foldl' pair acc pairs
+  _ -> acc
   where
-    checkButton (KEmit _) = False
-    checkButton b = anyOf cosmos predicate b
+    pair fs (_, b) = button fs b
+    button fs (KEmit _) = fs
+    button fs b = foldlOf' cosmos collect fs b
+    collect fs b = case b of
+      KMouseMove{} -> Set.insert Pointer fs
+      KMouseScroll{} -> Set.insert Pointer fs
+      KMouseButton{} -> Set.insert Pointer fs
+      KAutocorrectToggle -> Set.insert CorrectionControl fs
+      KAutocorrectUndo -> Set.insert CorrectionControl fs
+      KOneShotMod{} -> Set.insert OneShot fs
+      KOneShotLayer{} -> Set.insert OneShot fs
+      KMagicSwap{} -> Set.insert MagicSwap fs
+      KFlowTap{} -> Set.insert FlowTap fs
+      KQuickTap{} -> Set.insert QuickTap fs
+      KSwapHands{} -> Set.insert SwapHands fs
+      KKeyLock -> Set.insert KeyLock fs
+      KLeader{} -> Set.insert Leader fs
+      KRepeat -> Set.insert OutputTracking fs
+      KUnicodePair{} -> Set.insert OutputTracking fs
+      KAutoShift{} -> Set.insert OutputTracking fs
+      KAlternateRepeat{} -> Set.insert OutputTracking fs
+      KCapsWord{} -> Set.insert OutputTracking fs
+      KMacroRecord{} -> Set.insert OutputTracking fs
+      KMacroPlay{} -> Set.insert OutputTracking fs
+      KMacroStop -> Set.insert OutputTracking fs
+      _ -> fs
 
 --------------------------------------------------------------------------------
 -- $settings

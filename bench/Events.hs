@@ -121,7 +121,12 @@ main = do
           let row = map (A.LButton . button) codes
           tokens <- newIORef (config : source : [A.KDefLayer (A.DefLayer n row) | n <- rows])
           replicateM_ 20 $ do
-            km <- A._km <$> (readIORef tokens >>= joinConfigIO)
+            cfg <- readIORef tokens >>= joinConfigIO
+            -- Force feature detection even when no device is acquired.
+            when (or [A._needsHistory cfg,A._needsFlow cfg,A._needsQuickTap cfg,A._needsSwap cfg,
+                      A._needsKeyLock cfg,A._needsLeader cfg,A._needsOneShot cfg]) $
+              throwString "unexpected feature in join workload"
+            let km = A._km cfg
             check km
             counter <- newIORef 0
             let Probe exercise = forM_ (km^.L.items) $ \b -> Action.runAction (b^.tapAction)
