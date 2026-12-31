@@ -60,6 +60,8 @@ instance Action.MonadK Probe where
   startLeader _ = error "unexpected leader"
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected caps word"
+  magicSwap _ _ = error "unexpected modifier swap"
+  composePair _ _ = error "unexpected Unicode pair"
   dynamicMacro _ = error "unexpected macro command"
   autocorrect _ = error "unexpected autocorrect"
   pointerAction _ _ = error "unexpected pointer action"
