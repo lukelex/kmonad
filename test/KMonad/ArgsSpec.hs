@@ -1,7 +1,11 @@
 module KMonad.ArgsSpec (spec) where
 
 import KMonad.Args.Joiner (joinConfigIO)
-import KMonad.App.Main (runApp)
+import KMonad.App.Main (runApp, runAppWithStatus)
+import qualified KMonad.App.Status as Status
+import qualified KMonad.Model.Keymap as Km
+import KMonad.Model.Action (LayerOp(..))
+import qualified KMonad.Model.OneShot as Shot
 import KMonad.App.Types (AppCfg(..))
 import KMonad.Keyboard
 import KMonad.Model.Output (defaultWord)
@@ -53,6 +57,46 @@ spec = do
       forM_ ["(a a)", "(a b) (c b)"] $ \pairs ->
         load ("(defsrc a) (deflayer base (swap-hands " <> pairs <> "))")
           `shouldThrow` message "swap-hands requires disjoint position pairs"
+  describe "panel status" $ do
+    it "reports a held layer and its release even when the release hook consumes the event" $ do
+      c <- build [layer "base" (KLayerToggle "nav"), layer "nav" KTrans]
+      input <- newEmptyTMVarIO
+      updates <- newEmptyTMVarIO
+      result <- timeout 2000000 $ runRIO (mempty :: LogFunc) $ do
+        source <- mkKeySource (pure ()) pure (const (atomically $ takeTMVar input))
+        sink <- mkKeySink (pure ()) pure (\() _ -> pure ())
+        let app = AppCfg sink source (_km c) (_fstL c) False False 0 Nothing (_combos c)
+                    (_needsHistory c) (_overridePlan c) (_needsFlow c) (_needsQuickTap c)
+                    (_needsSwap c) (_needsKeyLock c) (_needsLeader c) (_layerRules c)
+                    (_needsOneShot c) (_corrections c) (_repeatIgnore c)
+            next = atomically $ takeTMVar updates
+            send = atomically . putTMVar input
+        race (runAppWithStatus (atomically . putTMVar updates) app) $ do
+          initial <- next
+          send (mkPress KeyA)
+          active <- next
+          send (mkRelease KeyA)
+          final <- next
+          pure [initial,active,final]
+      let snapshot names = Status.render ("base",names,[]) Status.Off False 0
+      result `shouldBe` Just (Right (map snapshot [[],["nav"],[]]))
+    it "keeps Unicode and escapes layer names on one JSON line" $
+      Status.render ("é\n",["a\"b","\\"],["\\"]) Status.Armed True (-5) `shouldBe`
+        "{\"base\":\"é\\u000a\",\"layers\":[\"a\\\"b\",\"\\\\\"],\"lockedLayers\":[\"\\\\\"],\"keyLock\":\"armed\",\"recording\":true,\"termOffset\":-5}"
+    it "reports overlays in priority order without consuming one-shots" $ do
+      c <- build [layer "base" KBlock, layer "nav" KBlock, layer "fn" KBlock]
+      runContT (Km.mkKeymapWithRules (_layerRules c) True (_fstL c) (_km c)) $ \km -> do
+        let apply = runRIO (mempty :: LogFunc) . Km.layerOp km
+            target = Shot.Layer "fn"
+            tap = apply (ChangeShot (Shot.Down target)) >> apply (ChangeShot (Shot.Up target 0))
+        Km.layerStatus km `shouldReturn` ("base",[],[])
+        apply (ToggleLock (Just "nav"))
+        tap
+        Km.layerStatus km `shouldReturn` ("base",["fn","nav"],["nav"])
+        tap
+        Km.layerStatus km `shouldReturn` ("base",["fn","nav"],["fn","nav"])
+        apply (ToggleLock (Just "nav"))
+        Km.layerStatus km `shouldReturn` ("base",["fn"],["fn"])
   describe "text" $ do
     it "maps literal and decimal-escaped character sequences to identical buttons" $ property $
       forAll (listOf (elements ([' '..'~'] <> "\n\téÉ€"))) $ \s -> do

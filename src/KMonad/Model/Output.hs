@@ -4,6 +4,7 @@ module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
   , withRepeatIgnore
   , shiftDown
+  , recording
   , WordOptions(..), WordActivation(..), defaultWord
   , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
@@ -53,6 +54,9 @@ data Output = Output
 
 emptyOutput :: Output
 emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing S.empty
+
+recording :: Output -> Bool
+recording = D.recording . deck
 
 withRepeatIgnore :: [Keycode] -> Output -> Output
 withRepeatIgnore ks s = s { repeatExcluded = S.fromList ks }

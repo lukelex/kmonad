@@ -298,6 +298,7 @@ joinConfig' = do
     , _ksd   = ksd
     , _combos = combos'
     , _needsHistory = isJust corrections || uses OutputTracking
+    , _needsPointer = uses Pointer
     , _corrections = corrections
     , _repeatIgnore = excluded
     , _needsFlow = uses FlowTap

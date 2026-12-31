@@ -38,6 +38,10 @@ import Options.Applicative
 data Cmd = Cmd
   { _cfgFile   :: FilePath     -- ^ Which file to read the config from
   , _dryRun    :: Bool         -- ^ Flag to indicate we are only test-parsing
+  , _statusJson :: Bool
+  , _controlStdin :: Bool
+  , _stateFile :: Maybe FilePath
+  , _appLayers :: [String]
   , _logLvl    :: LogLevel     -- ^ Level of logging to use
   , _strtDel   :: Milliseconds -- ^ How long to wait before acquiring the input keyboard
 
@@ -81,6 +85,10 @@ cmdP :: Parser Cmd
 cmdP =
   Cmd <$> fileP
       <*> dryrunP
+      <*> switch (long "status-json" <> help "Stream panel status as JSON lines on stdout and log to stderr")
+      <*> switch (long "control" <> help "Read runtime commands from stdin and send JSON replies to stdout")
+      <*> optional (strOption (long "state-file" <> metavar "PATH" <> help "Remember the base layer and tapping-term offset"))
+      <*> many (strOption (long "app-layer" <> metavar "APP=LAYER" <> help "Overlay LAYER when the control stream reports focus on APP"))
       <*> levelP
       <*> startDelayP
       <*> cmdAllowP
