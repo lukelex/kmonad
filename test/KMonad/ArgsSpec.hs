@@ -8,14 +8,31 @@ import KMonad.Model.Output (defaultWord)
 import qualified KMonad.Util.LayerStack as L
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types
-import KMonad.Prelude
+import KMonad.Prelude hiding (elements)
 import KMonad.Test.Config
 
 import Test.Hspec
+import Test.QuickCheck (elements,forAll,listOf,property)
 
 spec :: Spec
 spec = do
   describe "text" $ do
+    it "maps literal and decimal-escaped character sequences to identical buttons" $ property $
+      forAll (listOf (elements ([' '..'~'] <> "\n\téÉ€"))) $ \s -> do
+        let quote '"' = "\\\""
+            quote '\\' = "\\\\"
+            quote '\n' = "\\n"
+            quote '\t' = "\\t"
+            quote c = [c]
+            escaped c = '\\' : show (fromEnum c)
+            parse body = parseTokens ("(defalias t (text \"" <> pack body <> "\"))")
+            actual = parse (concatMap quote s)
+        actual `shouldSatisfy` isRight
+        actual `shouldBe` parse (concatMap escaped s)
+    it "uses explicit layout mappings for otherwise unsupported characters" $ do
+      parseTokens "(defalias t (text \"\\1\"))" `shouldSatisfy` isLeft
+      parseTokens "(defalias t (text \"\\1\" :layout ((\"\\1\" a))))"
+        `shouldBe` Right [KDefAlias [("t",KText [KEmit KeyA] Nothing)]]
     it "preserves text across escapes, Unicode and punctuation" $
       parseTokens "(defalias t (text \"ab\\\"é\\\\X\\n!\"))"
         `shouldBe` parseTokens "(defalias t (text \"\\97\\98\\34\\233\\92\\88\\10\\33\"))"
@@ -47,12 +64,21 @@ spec = do
       forM_ ["-1","18446744073709551616","foo"] $ \ms ->
         parseTokens ("(defalias a (caps-word :timeout " <> ms <> "))") `shouldSatisfy` isLeft
   describe "repeat" $ do
+    it "rejects competing history filters even when they have disjoint keys" $
+      build [layer "base" KRepeat,KDefRepeat [KeyA],KDefRepeat [KeyB]]
+        `shouldThrow` message "Encountered duplicate block of type: defrepeat"
     it "skips history for ordinary keymaps" $
       (_needsHistory <$> build [layer "base" (KEmit KeyX)]) `shouldReturn` False
     it "rejects duplicate and modifier members of alternate pairs" $
       forM_ [[(KeyA,KeyA)],[(KeyA,KeyB),(KeyB,KeyC)],[(KeyA,KeyLeftCtrl)]] $ \pairs ->
         build [layer "base" (KAlternateRepeat pairs)]
           `shouldThrow` message "alternate-repeat pairs require distinct, non-modifier keys"
+  it "finds features in leader targets and optional quick-tap branches" $ do
+    let target = KQuickTap 100 200 (KEmit KeyA) (KEmit KeyB)
+                   (Just (KFlowTap 50 (KOneShotMod KeyLeftCtrl 500)))
+    c <- build [layer "base" (KLeader 500 [([KeyB],target)])]
+    [_needsLeader c,_needsQuickTap c,_needsFlow c,_needsOneShot c] `shouldBe` replicate 4 True
+    isJust (_overridePlan c) `shouldBe` True
   describe "defcombo" $ do
     let load text = runRIO (mempty :: LogFunc) $ do
           blocks <- either (throwString . show) pure (parseTokens text)

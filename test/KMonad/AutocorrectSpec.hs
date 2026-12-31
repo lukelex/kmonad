@@ -100,6 +100,9 @@ spec = do
     run cfg (upper typo <> space) (shift typo <> erase <> shift (keys [KeyH,KeyE]) <> space)
     run cfg (tap KeyT <> upper (tap KeyE) <> tap KeyH <> space)
       (tap KeyT <> shift (tap KeyE) <> tap KeyH <> space)
+  it "discards a pending correction across a Unicode pair and resumes on the next word" $
+    run (config "(unicode eacute Eacute)") (typo <> tap KeyA <> space <> typed)
+      (typo <> keys [KeyRightAlt,KeyApostrophe,KeyE] <> space <> fixed)
   it "preserves Caps Word casing" $
     run (config "(caps-word)") (tap KeyA <> typed)
       (concatMap (shift . tap) [KeyT,KeyE,KeyH] <> erase <> shift (keys [KeyH,KeyE]) <> space)

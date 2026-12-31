@@ -78,6 +78,15 @@ spec = do
       tapped k = [Output (mkPress k), Output (mkRelease k)]
       finish = key 0 (mkRelease KeyA)
       duplicate = [SCmpSeqDelay 1, SCmpSeqDelay 2]
+  it "finishes empty and single-character text without a delay or release hook" $
+    forM_ [([],[]),([KEmit KeyB],tapped KeyB)] $ \(buttons,out) -> do
+      text <- joined [] (KText buttons (Just 5))
+      scenario text (pure ()) `shouldBe` ((),out,0)
+  it "separates character delays from delays inside a composed character" $ do
+    text <- joined [SCmpSeqDelay 3] (KText [KEmit KeyA,compose,KEmit KeyB] (Just 8))
+    scenario text (pure ()) `shouldBe`
+      ((),tapped KeyA <> [Pause 8] <> tapped KeyRightAlt <> [Pause 3] <>
+          tapped KeyO <> [Pause 3] <> tapped KeyC <> [Pause 8] <> tapped KeyB,0)
   it "renews an await on unrelated keys and runs the matching action once" $ do
     let button = B.onPress $ awaitMy Release (emit (mkRelease KeyB) $> Catch)
         unrelated = concat $ replicate 100 [mkPress KeyB, mkRelease KeyB, mkPress KeyA]

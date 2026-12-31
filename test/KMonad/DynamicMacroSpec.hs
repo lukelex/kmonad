@@ -74,6 +74,13 @@ spec = do
     run config [KeyD,KeyA,KeyJ,KeyS,KeyF,KeyD,KeyK,KeyS,KeyG,KeyD] (keys [KeyJ,KeyK,KeyK,KeyJ])
   it "clears a slot with an empty recording" $
     run config [KeyA,KeyJ,KeyS,KeyA,KeyS,KeyD] (tap KeyJ)
+  it "records the complete shifted Unicode pair including Shift suspension and restoration" $ do
+    let sequenceOut = keys [KeyRightShift,KeyRightAlt,KeyApostrophe] <>
+                      [mkPress KeyLeftShift] <> tap KeyE <> [mkRelease KeyLeftShift] <> tap KeyRightShift
+    checkApp ("(defsrc a s d h j z) (deflayer base (macro-record 1) (macro-stop) " <>
+              "(macro-play 1) rsft (unicode eacute Eacute) z)")
+      (map Right (tap KeyA <> [mkPress KeyH] <> tap KeyJ <> [mkRelease KeyH] <> keys [KeyS,KeyD]))
+      (sequenceOut <> sequenceOut)
   it "balances a recording stopped mid-hold and shares physical modifiers" $
     checkApp config (map Right (tap KeyA <> [mkPress KeyH] <> keys [KeyJ,KeyS,KeyD] <> [mkRelease KeyH]))
       ([mkPress KeyLeftShift] <> keys [KeyJ,KeyJ] <> [mkRelease KeyLeftShift])

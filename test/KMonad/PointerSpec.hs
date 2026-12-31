@@ -9,7 +9,7 @@ import KMonad.Prelude
 import Prelude (iterate)
 import KMonad.Test.Input
 import Test.Hspec
-import Test.QuickCheck (property)
+import Test.QuickCheck (property,chooseInt,forAll)
 #ifdef linux_HOST_OS
 import Foreign.C.Types
 
@@ -45,6 +45,25 @@ spec = do
         frames = map (snd . P.tick) (iterate (fst . P.tick) held)
     take 3 frames `shouldBe` [[P.Motion 1 (-2)],[P.Motion 1 (-4)],[P.Motion 1 (-4),P.Wheel 0 1]]
     take 1 (drop 299 frames) `shouldBe` [[P.Motion 1 (-8),P.Wheel 0 1]]
+  it "restarts one direction without resetting the other acceleration curve" $ do
+    let x = P.Move P.Rightward 2 2
+        y = P.Move P.Downward 1 3
+        held = push x (push y P.initial)
+        afterFive = foldl' (\s _ -> fst (P.tick s)) held [1..5 :: Int]
+        (remaining,_) = P.change Release x afterFive
+    snd (P.tick (push x remaining)) `shouldBe` [P.Motion 2 3]
+  it "bounds movement and maintains the wheel period across arbitrary holds" $ property $
+    forAll (chooseInt (1,64)) $ \speed -> forAll (chooseInt (0,1000)) $ \ramp ->
+    forAll (chooseInt (1,1000)) $ \period -> do
+      let held = push (P.Move P.Rightward speed ramp) (push (P.Scroll P.Downward period) P.initial)
+          count = 3 * max ramp period + 1
+          frames = take count (map (snd . P.tick) (iterate (fst . P.tick) held))
+          moves = [x | frame <- frames, P.Motion x 0 <- frame]
+          wheels = [i | (i,frame) <- zip [1..] frames, P.Wheel 0 (-1) <- frame]
+      length moves `shouldBe` count
+      all (\x -> speed <= x && x <= 4 * speed) moves `shouldBe` True
+      take 1 (reverse moves) `shouldBe` [if ramp == 0 then speed else 4 * speed]
+      wheels `shouldBe` [period,2*period..count]
   it "accelerates to a bounded speed and resets after release" $ do
     let held = push right P.initial
         frames = map (snd . P.tick) (iterate (fst . P.tick) held)

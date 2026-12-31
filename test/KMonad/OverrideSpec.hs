@@ -2,14 +2,14 @@ module KMonad.OverrideSpec (spec) where
 
 import KMonad.Keyboard
 import KMonad.Model.Override
-import KMonad.Prelude
+import KMonad.Prelude hiding (elements)
 import KMonad.Test.Input (tap, checkApp, checkConfigured)
 import KMonad.App.Types (AppCfg(..))
 import KMonad.Args.Joiner (joinConfigIO)
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Test.Config (cfg, message)
 import Test.Hspec hiding (around)
-import Test.QuickCheck (property,shuffle,forAll)
+import Test.QuickCheck (property,shuffle,forAll,elements,listOf)
 import qualified RIO.Set as S
 
 run :: [Rule] -> [KeyEvent] -> [KeyEvent]
@@ -19,6 +19,15 @@ run rs = go (either (error . unpack) id (compile rs))
     go state (e:es) =
       let (next,out) = apply "base" (set switch Press e) e state
       in out <> go next es
+
+balanced :: [KeyEvent] -> Bool
+balanced = (== Just S.empty) . foldM step S.empty
+  where
+    step down e
+      | isPress e && S.notMember k down = Just (S.insert k down)
+      | isRelease e && S.member k down = Just (S.delete k down)
+      | otherwise = Nothing
+      where k = e^.keycode
 
 spec :: Spec
 spec = do
@@ -40,6 +49,29 @@ spec = do
   it "rejects invalid swap pairs" $
     forM_ ["lctl a","lsft lsft"] $ \pair ->
       parseTokens ("(defalias x (magic-swap " <> pair <> "))") `shouldSatisfy` isLeft
+  it "ignores overlapping swaps in either argument position" $
+    checkApp ("(defsrc a b c d e f z) (deflayer base (magic-swap lctl lsft) " <>
+              "(magic-swap lsft lalt) (magic-swap lalt lctl) lctl lsft lalt z)")
+      (map Right (concatMap tap [KeyA,KeyB,KeyC,KeyD,KeyE,KeyF]))
+      (concatMap tap [shift,ctrl,KeyLeftAlt])
+  it "disables one pair in reverse order while keeping another pair active" $
+    checkApp ("(defsrc a b c d e z) (deflayer base (magic-swap lctl lsft) " <>
+              "(magic-swap rctl rsft) (magic-swap lsft lctl) lctl rctl z)")
+      (map Right (concatMap tap [KeyA,KeyB,KeyD,KeyE,KeyC,KeyD,KeyE]))
+      (concatMap tap [shift,KeyRightShift,ctrl,KeyRightShift])
+  it "balances modifier output when swaps interleave with arbitrary holds" $ property $
+    let mods = [shift,ctrl,KeyLeftAlt,KeyRightShift]
+        ops = map Right mods <> [Left (x,y) | x <- mods, y <- mods, x /= y]
+        initial = either (error . unpack) id (compile [])
+        go state down [] = case S.minView down of
+          Nothing -> []
+          Just (k,_) -> go state down [Right k]
+        go state down (Left (x,y):rest) = go (toggleSwap x y state) down rest
+        go state down (Right k:rest) =
+          let (e,update) = if S.member k down then (mkRelease k,S.delete) else (mkPress k,S.insert)
+              (next,out) = apply "base" (mkPress k) (remap state e) state
+          in out <> go next (update k down) rest
+    in forAll (listOf (elements ops)) (balanced . go initial S.empty)
   it "masks either Shift, then restores it after the replacement" $
     forM_ [shift,KeyRightShift] $ \s ->
       run [rule] (around s (tap back)) `shouldBe` tap s <> tap del <> tap s
@@ -77,13 +109,8 @@ spec = do
   it "balances every output across arbitrary press and release orders" $ property $
     let keys = [shift,KeyRightShift,ctrl,back,del,KeyX,KeyY]
         rules = [rule,Rule Nothing [Ctrl] KeyX [shift] KeyY]
-        step down e
-          | isPress e && S.notMember k down = Just (S.insert k down)
-          | isRelease e && S.member k down = Just (S.delete k down)
-          | otherwise = Nothing
-          where k = e^.keycode
     in forAll (shuffle keys) $ \presses -> forAll (shuffle keys) $ \releases ->
-      foldM step S.empty (run rules (map mkPress presses <> map mkRelease releases)) == Just S.empty
+      balanced (run rules (map mkPress presses <> map mkRelease releases))
   it "rejects duplicate triggers, ambiguous groups and invalid keys" $
     forM_ [[rule,rule],[Rule Nothing [Shift, Exact shift] back [] del],
            [Rule Nothing [] back [] del],[Rule Nothing [Shift] ctrl [] del],

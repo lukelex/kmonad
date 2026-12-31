@@ -19,6 +19,20 @@ timedEvents = go emptyOutput
 
 spec :: Spec
 spec = do
+  it "restores a held Repeat's Shift claim and history after composition" $ do
+    let shift = KeyLeftShift
+        accent = tap KeyRightAlt <> tap KeyApostrophe <>
+                 [mkPress shift] <> tap KeyE <> [mkRelease shift]
+        original = [mkPress shift] <> tap KeyX <> [mkRelease shift]
+    checkApp "(defsrc a b c z) (deflayer base S-x (repeat-key) (unicode eacute Eacute) z)"
+      (map Right (tap KeyA <> [mkPress KeyB] <> tap KeyC <> [mkRelease KeyB] <> tap KeyB))
+      (original <> [mkPress shift,mkPress KeyX,mkRelease shift] <> accent <>
+       [mkPress shift,mkRelease KeyX,mkRelease shift] <> original)
+  it "leaves a pending one-shot for the next key after a Unicode pair" $
+    checkApp "(defsrc a b c z) (deflayer base (one-shot-mod lctl) (unicode eacute Eacute) c z)"
+      (map Right (concatMap tap [KeyA,KeyB,KeyC,KeyC]))
+      (concatMap tap [KeyRightAlt,KeyApostrophe,KeyE] <>
+       [mkPress KeyLeftCtrl] <> tap KeyC <> [mkRelease KeyLeftCtrl] <> tap KeyC)
   it "selects the shifted compose sequence and restores either held Shift" $
     forM_ [("lsft",KeyLeftShift),("rsft",KeyRightShift)] $ \(name,k) ->
       checkApp ("(defsrc a b z) (deflayer base (unicode eacute Eacute) " <> name <> " z)")
@@ -42,6 +56,19 @@ spec = do
         shift = KeyLeftShift
         upper k = [mkPress shift] <> tap k <> [mkRelease shift]
         tapAt t k = map (t,) (normal k)
+    it "excludes synthetic Shift from Repeat without changing the original letter" $
+      checkApp ("(defrepeat :ignore (lsft)) (defsrc a b c z) " <>
+                "(deflayer base (caps-word) b (repeat-key) z)")
+        (map Right (concatMap tap [KeyA,KeyB,KeyA,KeyC])) (upper KeyB <> tap KeyB)
+    it "refreshes expiry on custom continuation and replaces the policy on restart" $ do
+      let start = CapsWord (WordOptions 10 StartWord [KeySpace] [KeyDot])
+      timedEvents ([(0,start)] <> tapAt 9 KeySpace <> tapAt 18 KeyDot <>
+                   tapAt 28 KeyDot <> [(29,caps)] <> tapAt 30 KeyA <> tapAt 31 KeyDot <> tapAt 32 KeyB)
+        `shouldBe` tap KeySpace <> upper KeyDot <> tap KeyDot <> upper KeyA <> tap KeyDot <> tap KeyB
+    it "switches policies mid-word without leaving Shift on a newly plain letter" $ do
+      let restart = CapsWord (WordOptions 0 StartWord [KeyB] [])
+      events ([caps,Stroke a,restart] <> normal KeyB <> [Stroke (mkRelease KeyA)] <> normal KeyC)
+        `shouldBe` [mkPress shift,a,mkRelease shift] <> tap KeyB <> [mkRelease KeyA] <> upper KeyC
     it "supports explicit start and stop with plain and shifted continuation keys" $
       checkApp ("(defsrc a b c d e f z) (deflayer base " <>
                 "(caps-word :mode on :continue (spc -) :shift (1)) (caps-word :mode off) spc - 1 f z)")
