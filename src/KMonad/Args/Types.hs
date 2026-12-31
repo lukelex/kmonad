@@ -164,6 +164,7 @@ data CfgToken = CfgToken
   , _ksd   :: Maybe Int                         -- ^ Output delay between keys
   , _combos :: Maybe (Map (Maybe LayerTag) (Combos Int), [(Keycode, Button)])
   , _needsHistory :: Bool
+  , _needsPointer :: Bool
   , _overridePlan :: Maybe Override.Overrides
   , _needsFlow :: Bool
   , _needsQuickTap :: Bool

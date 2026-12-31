@@ -10,7 +10,7 @@ Portability : non-portable (MPTC with FD, FFI to Linux-only c-code)
 
 -}
 module KMonad.Args
-  ( getCmd, loadConfig, Cmd, HasCmd(..))
+  ( getCmd, loadConfig, loadRuntime, Cmd, HasCmd(..))
 where
 
 import KMonad.Prelude
@@ -19,6 +19,8 @@ import KMonad.Args.Cmd
 import KMonad.Args.Joiner
 import KMonad.Args.Parser
 import KMonad.Args.Types
+import KMonad.Keyboard (LMap)
+import KMonad.Model.Button (Button)
 import qualified RIO.FilePath as Path
 
 --------------------------------------------------------------------------------
@@ -26,15 +28,50 @@ import qualified RIO.FilePath as Path
 
 -- | Parse a configuration file into a 'AppCfg' record
 loadConfig :: HasLogFunc e => Cmd -> RIO e AppCfg
-loadConfig cmd = do
+loadConfig cmd = fst <$> loadRuntime cmd
+
+-- Keep the startup declarations for checking reloads. DefSetting's Eq
+-- compares only constructors, so compare the full parsed representation.
+loadRuntime :: HasLogFunc e => Cmd -> RIO e (AppCfg, RIO e (LMap Button))
+loadRuntime cmd = do
+  (cgt, original) <- readConfig cmd
+  cfg <- devices cmd cgt
+  let features c = [_needsHistory c, _needsPointer c, _needsFlow c, _needsQuickTap c,
+                    _needsSwap c, _needsKeyLock c, _needsLeader c, _needsOneShot c,
+                    isJust (_overridePlan c)]
+      reload = do
+        (next, declarations) <- readConfig cmd
+        unless (original == declarations) $
+          throwString "Restart required for changes outside layers and their aliases"
+        unless (_fstL next == _fstL cgt && and (zipWith (<=) (features next) (features cgt))) $
+          throwString "Restart required for changed first layer or new runtime features"
+        evaluate (_km next)
+  pure (cfg,reload)
+
+readConfig :: HasLogFunc e => Cmd -> RIO e (CfgToken, String)
+readConfig cmd = do
 
   tks <- loadTokens (cmd^.cfgFile)      -- This can throw a ParseError
   let relative (KDefAutocorrect (Just name) stops entries) =
         let path = Path.takeDirectory (cmd^.cfgFile) Path.</> unpack name
         in KDefAutocorrect (Just (pack path)) stops entries
       relative expr = expr
-  cgt <- joinConfigIO (joinCLI cmd (map relative tks)) -- This can throw a JoinError
+      -- The Linux post-init script runs in a shell before the input
+      -- loop starts. Reserve the same streams as for command buttons.
+      reserve (SOToken (KUinputSink name (Just script)))
+        | cmd^.controlStdin = redirect "exec </dev/null >&2\n"
+        | cmd^.statusJson = redirect "exec >&2\n"
+        where redirect prefix = SOToken (KUinputSink name (Just (prefix <> script)))
+      reserve setting = setting
+      configured = joinCLI cmd (map relative tks)
+  cgt <- joinConfigIO (configured & traverse._KDefCfg.traverse %~ reserve)
+  let fixed KDefLayer{} = False
+      fixed KDefAlias{} = isJust (_combos cgt)
+      fixed _ = True
+  pure (cgt, show (filter fixed tks))
 
+devices :: HasLogFunc e => Cmd -> CfgToken -> RIO e AppCfg
+devices cmd cgt = do
   -- Try loading the sink and src
   lf  <- view logFuncL
   snk <- liftIO . _snk cgt $ lf

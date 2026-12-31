@@ -41,11 +41,11 @@ spec = do
           send (mkRelease KeyA)
           final <- next
           pure [initial,active,final]
-      let snapshot names = Status.render ("base",names,[]) Status.Off False
+      let snapshot names = Status.render ("base",names,[]) Status.Off False 0
       result `shouldBe` Just (Right (map snapshot [[],["nav"],[]]))
     it "keeps Unicode and escapes layer names on one JSON line" $
-      Status.render ("é\n",["a\"b","\\"],["\\"]) Status.Armed True `shouldBe`
-        "{\"base\":\"é\\u000a\",\"layers\":[\"a\\\"b\",\"\\\\\"],\"lockedLayers\":[\"\\\\\"],\"keyLock\":\"armed\",\"recording\":true}"
+      Status.render ("é\n",["a\"b","\\"],["\\"]) Status.Armed True (-5) `shouldBe`
+        "{\"base\":\"é\\u000a\",\"layers\":[\"a\\\"b\",\"\\\\\"],\"lockedLayers\":[\"\\\\\"],\"keyLock\":\"armed\",\"recording\":true,\"termOffset\":-5}"
     it "reports overlays in priority order without consuming one-shots" $ do
       c <- build [layer "base" KBlock, layer "nav" KBlock, layer "fn" KBlock]
       runContT (Km.mkKeymapWithRules (_layerRules c) True (_fstL c) (_km c)) $ \km -> do

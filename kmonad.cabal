@@ -85,6 +85,7 @@ library
       KMonad.App
       KMonad.App.Main
       KMonad.App.Status
+      KMonad.App.Runtime
       KMonad.App.Types
       KMonad.Args
       KMonad.Args.Cmd
@@ -233,12 +234,14 @@ test-suite spec
     , mtl
     , QuickCheck
     , rio
+    , text
     , time
   if os(linux)
     build-depends: cereal
     c-sources: test/pointer_linux.c
   other-modules:
       KMonad.ArgsSpec
+      KMonad.RuntimeSpec
       KMonad.AliasSpec
       KMonad.Test.Config
       KMonad.Test.Input

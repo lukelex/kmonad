@@ -21,6 +21,9 @@ module KMonad.Model.Keymap
   , lookupKey
   , topLayer
   , layerStatus
+  , setFocus
+  , replaceBindings
+  , baseLayer
   , commitShots
   )
 where
@@ -61,6 +64,7 @@ data Keymap = Keymap
   , _explicit :: IORef [LayerTag]
   , _locks :: IORef (M.HashMap LayerTag Lock)
   , _shots :: Maybe (IORef Shot.Shots)
+  , _focusLayer :: IORef (Maybe LayerTag)
   }
 makeClassy ''Keymap
 
@@ -83,6 +87,27 @@ mkKeymapWithRules rules enabled n m = lift $ do
          <*> newIORef n <*> newIORef M.empty <*> pure rules <*> newIORef (initial^.Ls.stack)
          <*> newIORef M.empty
          <*> (if enabled then Just <$> newIORef Shot.initial else pure Nothing)
+         <*> newIORef Nothing
+
+baseLayer :: MonadIO m => Keymap -> m LayerTag
+baseLayer h = readIORef (h^.baseL)
+
+-- Only called by the input loop. Existing release hooks retain their
+-- original BEnv; future lookups must never reuse its mutable switch.
+replaceBindings :: MonadIO m => Keymap -> LMap Button -> m Bool
+replaceBindings h replacement = do
+  old <- readIORef (h^.stack)
+  if old^.Ls.maps /= replacement^.Ls.maps
+    then pure False
+    else do
+      writeIORef (h^.stack) $! replacement & Ls.stack .~ (old^.Ls.stack)
+      writeIORef (h^.bindings) M.empty
+      pure True
+
+setFocus :: MonadIO m => Keymap -> Maybe LayerTag -> m ()
+setFocus h target = do
+  writeIORef (h^.focusLayer) target
+  refreshStack h
 
 -- One-shot overlays are separate from ordinary pushes and locks. Rebuild
 -- only when the set or priority changes, including on lazy idle expiry.
@@ -91,11 +116,16 @@ refreshStack h = do
   base <- readIORef (h^.baseL)
   direct <- readIORef (h^.explicit)
   extra <- maybe (pure []) (fmap Shot.layers . readIORef) (h^.shots)
-  modifyIORef' (h^.stack) (Ls.stack .~ effectiveLayers h base direct extra)
+  focus <- readIORef (h^.focusLayer)
+  modifyIORef' (h^.stack) (Ls.stack .~ effectiveLayers h base direct extra focus)
 
-effectiveLayers :: Keymap -> LayerTag -> [LayerTag] -> [LayerTag] -> [LayerTag]
-effectiveLayers h base direct extra = Rules.derive (h^.derived) base active
-  where active = if null extra then direct else extra <> filter (`notElem` extra) direct
+effectiveLayers :: Keymap -> LayerTag -> [LayerTag] -> [LayerTag] -> Maybe LayerTag -> [LayerTag]
+effectiveLayers h base direct extra focus = Rules.derive (h^.derived) base active
+  where
+    overlays = if null extra then direct else extra <> filter (`notElem` extra) direct
+    active = case focus of
+      Just n | n /= base && n `notElem` overlays -> overlays <> [n]
+      _ -> overlays
 
 -- Panel sampling runs outside the input loop. Expire a copy of the shots;
 -- writing back here could overwrite a concurrent key press.
@@ -107,7 +137,8 @@ layerStatus h = do
   current <- case h^.shots of
     Nothing -> pure Shot.initial
     Just ref -> Shot.expire <$> clock <*> readIORef ref
-  let active = effectiveLayers h base direct (Shot.layers current)
+  focus <- readIORef (h^.focusLayer)
+  let active = effectiveLayers h base direct (Shot.layers current) focus
       locked n = M.member n pinned || n `elem` Shot.lockedLayers current
   pure (base, active, filter locked active)
 
@@ -166,11 +197,7 @@ layerOp h operation = do
   pinned <- readIORef (h^.locks)
   let refresh updated = do
         writeIORef (h^.explicit) (updated^.Ls.stack)
-        case h^.shots of
-          Nothing -> do
-            base <- readIORef (h^.baseL)
-            writeIORef (h^.stack) $! updated & Ls.stack %~ Rules.derive (h^.derived) base
-          Just _ -> refreshStack h
+        refreshStack h
       original = layers & Ls.stack .~ direct
       push n = either throwIO refresh (Ls.pushLayer n original)
       pop n = case Ls.popLayer n original of

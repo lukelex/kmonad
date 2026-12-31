@@ -3,10 +3,12 @@
 -- cabal bench typing --benchmark-options='profile 200000 500 warn +RTS -N2 -s'
 -- cabal bench typing --benchmark-options='soak 1000000 500 warn +RTS -N2 -s'
 -- Set KMONAD_BENCH_STATUS=1 to include panel sampling and JSON encoding.
+-- Set KMONAD_BENCH_CONTROL=1 to include the idle command channel.
 module Main where
 
 import GHC.Clock (getMonotonicTimeNSec)
-import KMonad.App.Main (runApp, runAppWithStatus)
+import KMonad.App.Main (runRuntime)
+import KMonad.App.Runtime (Control(..))
 import KMonad.App.Types
 import KMonad.Args.Joiner (joinConfigIO)
 import KMonad.Args.Parser (parseTokens)
@@ -491,7 +493,11 @@ run args = do
         app = AppCfg snk src (_km cfg) (_fstL cfg) (_flt cfg) False 0 (fromIntegral <$> _ksd cfg) (_combos cfg) (_needsHistory cfg) (_overridePlan cfg) (_needsFlow cfg) (_needsQuickTap cfg) (_needsSwap cfg) (_needsKeyLock cfg) (_needsLeader cfg) (_layerRules cfg) (_needsOneShot cfg) (_corrections cfg)
                      (_repeatIgnore cfg)
     panel <- liftIO $ lookupEnv "KMONAD_BENCH_STATUS"
-    let execute = if panel == Just "1" then runAppWithStatus (void . evaluate . encodeUtf8) else runApp
+    control <- liftIO $ lookupEnv "KMONAD_BENCH_CONTROL"
+    let emit = void . evaluate . encodeUtf8
+        idle = Control (atomically retrySTM) emit (pure (_km cfg)) mempty
+        execute = runRuntime (idle <$ guard (control == Just "1"))
+                             (emit <$ guard (panel == Just "1")) Nothing
     start <- liftIO getMonotonicTimeNSec
     total <- either (const (throwString "loop exited early")) pure =<<
       race (execute app) (atomically $ takeTMVar done)

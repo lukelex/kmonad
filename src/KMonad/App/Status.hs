@@ -1,5 +1,5 @@
 -- | Read-only desktop panel snapshots. Never queue individual key events.
-module KMonad.App.Status (watch, render, KeyLock(..)) where
+module KMonad.App.Status (watch, snapshot, render, KeyLock(..)) where
 
 import KMonad.Prelude
 import KMonad.App.Types
@@ -17,22 +17,36 @@ watch emit = go Nothing `catchIO` \err ->
   logWarn $ "Status stream stopped: " <> displayShow err
   where
     go previous = do
-      layers <- view keymap >>= Km.layerStatus
-      lock <- view lockState >>= readIORef <&> \case
-        Nothing -> Off
-        Just Nothing -> Armed
-        Just (Just _) -> Locked
-      recording <- view outputState >>= maybe (pure False) (fmap O.recording . readIORef)
-      let current = Just (layers, lock, recording)
-      when (previous /= current) $ liftIO $ emit (render layers lock recording)
+      current <- sample
+      when (previous /= Just current) $ liftIO $ emit (encode current)
       threadDelay 100000
-      go current
+      go (Just current)
 
-render :: (Text, [Text], [Text]) -> KeyLock -> Bool -> Text
-render (base, layers, locks) lock recording =
+data Sample = Sample (Text, [Text], [Text]) KeyLock Bool Int deriving Eq
+
+encode :: Sample -> Text
+encode (Sample layers lock recording offset) = render layers lock recording offset
+
+snapshot :: RIO AppEnv Text
+snapshot = encode <$> sample
+
+sample :: RIO AppEnv Sample
+sample = do
+  layers <- view keymap >>= Km.layerStatus
+  lock <- view lockState >>= readIORef <&> \case
+    Nothing -> Off
+    Just Nothing -> Armed
+    Just (Just _) -> Locked
+  recording <- view outputState >>= maybe (pure False) (fmap O.recording . readIORef)
+  offset <- view termOffset >>= readIORef
+  pure $ Sample layers lock recording offset
+
+render :: (Text, [Text], [Text]) -> KeyLock -> Bool -> Int -> Text
+render (base, layers, locks) lock recording offset =
   "{\"base\":" <> quote base <> ",\"layers\":" <> array layers
   <> ",\"lockedLayers\":" <> array locks <> ",\"keyLock\":" <> quote state
-  <> ",\"recording\":" <> (if recording then "true" else "false") <> "}"
+  <> ",\"recording\":" <> (if recording then "true" else "false")
+  <> ",\"termOffset\":" <> tshow offset <> "}"
   where
     state = case lock of
       Off -> "off"

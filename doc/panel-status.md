@@ -15,7 +15,7 @@ kmonad --status-json layout.kbd |
 With `nav` locked over `base`, a snapshot looks like this:
 
 ```json
-{"base":"base","layers":["nav"],"lockedLayers":["nav"],"keyLock":"off","recording":false}
+{"base":"base","layers":["nav"],"lockedLayers":["nav"],"keyLock":"off","recording":false,"termOffset":0}
 ```
 
 - `base` is the fallback layer. `layers` lists overlays in lookup order,
@@ -23,6 +23,7 @@ With `nav` locked over `base`, a snapshot looks like this:
 - `lockedLayers` lists locked overlays, including double-tapped one-shots.
 - `keyLock` is `off`, `armed` (waiting for a key), or `locked`.
 - `recording` is true while a dynamic macro is being recorded.
+- `termOffset` is the current tapping-term adjustment in milliseconds.
 
 The stream includes layer names. It omits key identities and macro contents.
 Treat names as plain text if your panel supports markup.
@@ -34,3 +35,6 @@ Closing the pipe stops reporting; KMonad continues processing keys.
 
 With this flag, logs and the standard output of shell command buttons go to
 standard error. `--dry-run` does not start the stream.
+
+When using [local control](runtime.md) at the same time, filter out command
+replies with `jq --unbuffered 'select(has("ok") | not)'`.

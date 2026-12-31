@@ -16,6 +16,7 @@ module KMonad.App.Main
     main
   , runApp
   , runAppWithStatus
+  , runRuntime
   )
 where
 
@@ -24,7 +25,9 @@ import KMonad.Prelude
 import KMonad.Args
 import KMonad.App.Types
 import qualified KMonad.App.Status as Status
+import qualified KMonad.App.Runtime as Runtime
 import qualified RIO.ByteString as BS
+import System.IO.Error (isEOFError)
 import KMonad.Keyboard
 import KMonad.Util
 import KMonad.Model
@@ -38,6 +41,7 @@ import KMonad.Model.ComboSource
 import qualified KMonad.Model.Combo as Combo
 import qualified KMonad.Model.LeaderSource as Leader
 import qualified RIO.Map as Map
+import qualified RIO.Set as Set
 import qualified RIO.Vector.Boxed as V
 import qualified KMonad.Model.Dispatch as Dp
 import qualified KMonad.Model.Hooks    as Hs
@@ -54,6 +58,21 @@ import System.Posix.Signals (Handler(Ignore), installHandler, sigCHLD)
 -- $start
 --
 -- How to start KMonad
+
+-- A new map has fresh binding switches. A repeated physical press from
+-- a held key must not activate its replacement before the original release.
+-- ComboSource already filters repeats for combos and leader keys.
+distinctPresses :: MonadIO m => IORef (Set Keycode) -> EventSrc m -> EventSrc m
+distinctPresses held (EventSrc receive post) = EventSrc receive $ post >=> \case
+  Nothing -> pure Nothing
+  Just e -> do
+    down <- readIORef held
+    let code = e^.keycode
+    if isPress e && Set.member code down
+      then pure Nothing
+      else do
+        writeIORef held $! (if isPress e then Set.insert else Set.delete) code down
+        pure (Just e)
 
 -- Suppress the first release and the following press before the release
 -- hooks run. The final release reaches the original binding, even across
@@ -83,10 +102,21 @@ runCmd :: Cmd -> IO ()
 runCmd c = do
   hSetBuffering stdout LineBuffering
   let panel = c^.statusJson
-  o <- logOptionsHandle (if panel then stderr else stdout) False <&> setLogMinLevel (c^.logLvl)
+      control = c^.controlStdin
+      emit line = BS.hPut stdout (encodeUtf8 (line <> "\n")) >> hFlush stdout
+      receive = (Just . decodeUtf8Lenient <$> BS.hGetLine stdin) `catchIO` \err ->
+        if isEOFError err then pure Nothing else throwIO err
+  o <- logOptionsHandle (if panel || control then stderr else stdout) False <&> setLogMinLevel (c^.logLvl)
   withLogFunc o $ \f -> runRIO f $ do
-    cfg <- loadConfig c
-    unless (c^.dryRun) $ startApp panel cfg
+    (cfg,reload) <- loadRuntime c
+    apps <- either throwString pure (Runtime.applications cfg (c^.appLayers))
+    unless (control || Map.null apps) $ throwString "--app-layer requires --control"
+    let commands = if control then Just (Runtime.Control receive emit (runRIO f reload) apps) else Nothing
+    unless (c^.dryRun) $ do
+#ifdef linux_HOST_OS
+      liftIO . void $ installHandler sigCHLD Ignore Nothing
+#endif
+      runRuntime commands (if panel then Just emit else Nothing) (c^.stateFile) cfg
 
 --------------------------------------------------------------------------------
 -- $init
@@ -99,8 +129,8 @@ runCmd c = do
 -- to simplify a bunch of nesting of calls. At no point do we make use of
 -- 'callCC' or other 'ContT' functionality.
 --
-initAppEnv :: HasLogFunc e => AppCfg -> ContT r (RIO e) AppEnv
-initAppEnv cfg = do
+initAppEnv :: HasLogFunc e => Maybe Runtime.Queue -> AppCfg -> ContT r (RIO e) AppEnv
+initAppEnv queue cfg = do
   -- Get a reference to the logging function
   lgf <- view logFuncL
 
@@ -125,7 +155,10 @@ initAppEnv cfg = do
               now <- liftIO getMonotonicTimeNSec
               pure (capturedAt (now `div` 1000000) e)
       es <- pullToESrc "receiver_proc" (if cfg^.trackFlow || cfg^.trackQuickTap then receive else awaitKey src)
-      pure (V.empty,es,Nothing)
+      filtered <- case queue of
+        Nothing -> pure es
+        Just _ -> (`distinctPresses` es) <$> newIORef Set.empty
+      pure (V.empty,filtered,Nothing)
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
         env <- initBEnv b k
@@ -134,7 +167,8 @@ initAppEnv cfg = do
       pure (bs,es,Just waiting)
   mirror <- if cfg^.swapEnabled then Just <$> newIORef [] else pure Nothing
   lock <- newIORef Nothing
-  dsp <- Dp.mkDispatch (if cfg^.keyLockEnabled then lockEvents lock events else events)
+  let input = if cfg^.keyLockEnabled then lockEvents lock events else events
+  dsp <- Dp.mkDispatch (maybe input (`Runtime.multiplex` input) queue)
   hooks <- Hs.mkHooks $ Dp.pull dsp
   ihk <- maybe (pure hooks) (\waiting -> Hs.withCaptureTime dsp waiting hooks) barrier
   slc <- Sl.mkSluice   $ Hs.pull  ihk
@@ -188,6 +222,7 @@ initAppEnv cfg = do
     , _comboBindings = bindings
     , _keLogFunc = lgf
     , _statusActive = False
+    , _controlActive = isJust queue
     , _keySink   = snk
     , _keySource = src
 
@@ -289,22 +324,20 @@ loop = do
         -- A layer change may have changed the binding since the press.
         Just _ -> logWarn "Unhandled release of mapped key"
 
--- | Run KMonad using the provided configuration
-startApp :: HasLogFunc e => Bool -> AppCfg -> RIO e ()
-startApp panel c = do
-#ifdef linux_HOST_OS
-  -- Ignore SIGCHLD to avoid zombie processes.
-  liftIO . void $ installHandler sigCHLD Ignore Nothing
-#endif
-  if panel
-    then runAppWithStatus (\line -> BS.hPut stdout (encodeUtf8 (line <> "\n")) >> hFlush stdout) c
-    else runApp c
+-- | All background workers are scoped to the lifetime of the devices.
+runRuntime :: HasLogFunc e => Maybe Runtime.Control -> Maybe (Text -> IO ()) -> Maybe FilePath -> AppCfg -> RIO e ()
+runRuntime control panel path c = do
+  commands <- for control $ \controller -> (controller,) <$> newEmptyTMVarIO
+  runContT (initAppEnv (snd <$> commands) c) $ \env ->
+    runRIO (env & statusActive .~ (isJust panel || isJust control)) $
+      maybe id Runtime.withSettings path $
+      maybe id (\emit -> withAsync (Status.watch emit) . const) panel $
+      maybe id (\(ctl,q) -> withAsync (Runtime.serve ctl q) . const) commands loop
 
 -- | Send changes to a panel while the keyboard runs.
 runAppWithStatus :: HasLogFunc e => (Text -> IO ()) -> AppCfg -> RIO e ()
-runAppWithStatus emit c = runContT (initAppEnv c) $ \env ->
-  runRIO (env & statusActive .~ True) $ withAsync (Status.watch emit) (const loop)
+runAppWithStatus emit = runRuntime Nothing (Just emit) Nothing
 
 -- | Run the event loop with the supplied devices, without changing signal handlers.
 runApp :: HasLogFunc e => AppCfg -> RIO e ()
-runApp c = runContT (initAppEnv c) (`runRIO` loop)
+runApp = runRuntime Nothing Nothing Nothing
