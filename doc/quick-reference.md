@@ -593,6 +593,11 @@ toggle Caps Word off.
 
 ### Repeating keys with `repeat-key` and `alternate-repeat`
 
+Optional top-level `(defrepeat :ignore (spc lsft rsft))` keeps Space from
+replacing the previous key and drops both Shift keys from its saved modifiers.
+The original keystrokes still reach the host. Both repeat buttons share this
+history. List output keycodes, including each modifier side separately.
+
 - `(repeat-key)` holds the last ordinary output key with its original modifiers
   until you release Repeat. For example, type Ctrl+C, release both keys,
   then press Repeat to send Ctrl+C again. Other held modifiers still apply.

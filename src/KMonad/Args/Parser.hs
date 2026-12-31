@@ -192,6 +192,7 @@ exprP = paren . choice $
   , sexpr "defsrc"    $ KDefSrc   <$> defsrcP
   , sexpr "deflayer"  $ KDefLayer <$> deflayerP
   , sexpr "defalias"  $ KDefAlias <$> defaliasP
+  , sexpr "defrepeat" $ KDefRepeat <$> optargP "ignore" (paren (some keycodeP))
   , sexpr "deftri"    $ KDefTri <$> word <*> word <*> word
   , sexpr "defautocorrect" $ KDefAutocorrect <$> optarg'P "file" textP
       <*> (fromMaybe [KeySpace] <$> optarg'P "boundaries" (paren (some keycodeP)))

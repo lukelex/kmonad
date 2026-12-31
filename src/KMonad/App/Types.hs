@@ -72,6 +72,7 @@ data AppCfg = AppCfg
   , _layerRulesCfg :: Rules.Rules
   , _oneShotEnabled :: Bool
   , _autocorrectCfg :: Maybe AC.State
+  , _repeatIgnoreCfg :: [Keycode]
   }
 makeClassy ''AppCfg
 

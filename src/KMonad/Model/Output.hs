@@ -2,6 +2,7 @@
 -- repeats go directly to the writer and never feed the input pipeline.
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
+  , withRepeatIgnore
   , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
 import KMonad.Keyboard
@@ -37,10 +38,14 @@ data Output = Output
   , lastTyping :: !(Maybe Word64)
   , deck :: !D.Deck
   , corrections :: !(Maybe AC.State)
+  , repeatExcluded :: !(Set Keycode)
   }
 
 emptyOutput :: Output
-emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing
+emptyOutput = Output S.empty [] Nothing M.empty M.empty Nothing S.empty Nothing D.emptyDeck Nothing S.empty
+
+withRepeatIgnore :: [Keycode] -> Output -> Output
+withRepeatIgnore ks s = s { repeatExcluded = S.fromList ks }
 
 withCorrections :: Maybe AC.State -> Output -> Output
 withCorrections plan s = s { corrections = plan }
@@ -250,10 +255,11 @@ observe remember e state =
           keys | shared = held state
                | isPress e = S.insert k (held state)
                | otherwise = S.delete k (held state)
-          saved | remember && isPress e && not (modifier k) =
+          saved | remember && isPress e && not (modifier k) && keep k =
                     let extras = [KeyLeftShift | S.member k (shifted state)]
-                        snapshot = reverse (L.nub (extras <> modifiers state))
+                        snapshot = reverse (L.nub (filter keep (extras <> modifiers state)))
                     in snapshot `seq` Just (k,snapshot)
                 | otherwise = history state
+          keep key = not (S.member key (repeatExcluded state))
       in (state { held = keys, modifiers = mods, history = saved },
           [e | not shared && M.notMember k (claims state)])

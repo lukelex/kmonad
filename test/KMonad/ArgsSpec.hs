@@ -149,6 +149,7 @@ spec = do
             modifyIORef' output (e:)
             when (e == mkRelease KeyZ) $ atomically $ putTMVar done ()
           let app = AppCfg sink source (_km c) (_fstL c) fallthrough False 0 Nothing (_combos c) (_needsHistory c) (_overridePlan c) (_needsFlow c) (_needsQuickTap c) (_needsSwap c) (_needsKeyLock c) (_needsLeader c) (_layerRules c) (_needsOneShot c) (_corrections c)
+                           (_repeatIgnore c)
           race (runApp app) (atomically $ takeTMVar done)
         result `shouldBe` Just (Right ())
         reverse <$> readIORef output `shouldReturn`

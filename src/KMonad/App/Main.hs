@@ -140,7 +140,8 @@ initAppEnv cfg = do
   -- Initialize output components
   otv <- lift newEmptyTMVarIO
   history <- if cfg^.trackOutput || cfg^.trackFlow
-    then Just <$> newIORef (O.withCorrections (cfg^.autocorrectCfg) O.emptyOutput)
+    then Just <$> newIORef (O.withRepeatIgnore (cfg^.repeatIgnoreCfg) $
+                            O.withCorrections (cfg^.autocorrectCfg) O.emptyOutput)
     else pure Nothing
   overrides <- traverse newIORef (cfg^.overrideCfg)
   offset <- newIORef 0

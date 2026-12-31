@@ -170,6 +170,7 @@ data CfgToken = CfgToken
   , _layerRules :: Rules.Rules
   , _needsOneShot :: Bool
   , _corrections :: Maybe AC.State
+  , _repeatIgnore :: [Keycode]
   }
 makeClassy ''CfgToken
 
@@ -271,6 +272,7 @@ data KExpr
   | KDefHands [Keycode] [Keycode]
   | KDefTri LayerTag LayerTag LayerTag
   | KDefAutocorrect (Maybe Text) [Keycode] [(Text,Text)]
+  | KDefRepeat [Keycode]
   deriving (Show, Eq)
 makeClassyPrisms ''KExpr
 

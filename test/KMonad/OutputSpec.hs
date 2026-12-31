@@ -19,6 +19,11 @@ timedEvents = go emptyOutput
 
 spec :: Spec
 spec = do
+  it "emits ignored strokes but excludes them from repeat and alternate repeat" $
+    checkApp ("(defrepeat :ignore (spc lsft)) (defsrc a b c d z) " <>
+              "(deflayer base S-x spc (repeat-key) (alternate-repeat (x y)) z)")
+      (map Right (concatMap tap [KeyA,KeyB,KeyC,KeyD]))
+      ([mkPress KeyLeftShift] <> tap KeyX <> [mkRelease KeyLeftShift] <> concatMap tap [KeySpace,KeyX,KeyY])
   let a = mkPress KeyA
       b = mkPress KeyB
       normal = map Stroke . tap

@@ -272,6 +272,10 @@ joinConfig' = do
   let control KAutocorrectToggle = True
       control KAutocorrectUndo = True
       control _ = False
+  excluded <- case extract _KDefRepeat es of
+    [] -> pure []
+    [ks] -> pure ks
+    _ -> throwError (DuplicateBlock "defrepeat")
   corrections <- case extract _KDefAutocorrect es of
     [] | any (usesButton control) es -> throwError (InvalidAutocorrect "missing dictionary")
        | otherwise -> pure Nothing
@@ -299,6 +303,7 @@ joinConfig' = do
     , _combos = combos'
     , _needsHistory = isJust corrections || any (usesButton needsState) es
     , _corrections = corrections
+    , _repeatIgnore = excluded
     , _needsFlow = any (usesButton isFlow) es
     , _needsQuickTap = any (usesButton isQuickTap) es
     , _needsSwap = any (usesButton (\case KSwapHands{} -> True; _ -> False)) es
