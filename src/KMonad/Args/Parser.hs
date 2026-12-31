@@ -395,6 +395,12 @@ keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
   , (,) "unicode"                  $ namedComposeP
+  , (,) "magic-swap" $ do
+      a <- keycodeP
+      b <- keycodeP
+      unless (a /= b && Output.modifier a && Output.modifier b) $
+        fail "magic-swap requires two different modifiers"
+      pure (KMagicSwap a b)
   , (,) "text"                     $ textButtonP
   , (,) "caps-word" $ do
       ms <- fromMaybe 5000 <$> optarg'P "timeout" wordTimeout

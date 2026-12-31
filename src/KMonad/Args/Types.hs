@@ -67,6 +67,7 @@ data DefButton
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
   | KCapsWord O.WordOptions
+  | KMagicSwap Keycode Keycode
   | KMacroRecord Int
   | KMacroPlay Int Bool
   | KMacroStop

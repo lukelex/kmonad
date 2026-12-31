@@ -157,6 +157,7 @@ instance MonadK (RIO KEnv) where
       Press -> O.Begin owner kind
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
+  magicSwap a b = view overrideState >>= mapM_ (`modifyIORef'` Override.toggleSwap a b)
   autocorrect = sendOutput . O.Correct
   pointerAction sw a = do
     view outputState >>= mapM_ (`modifyIORef'` O.resetCorrections)
@@ -226,7 +227,7 @@ routeStroke raw owner e = view overrideState >>= \case
       then view keymap >>= Km.commitShots
       else pure []
     let route = if raw then Override.applyRaw else Override.applyWith mods
-        (next,events) = route layer source e current
+        (next,events) = route layer source (Override.remap current e) current
     writeIORef ref $! next
     mapM_ (sendOutput . kind) events
   where kind = if raw then O.Raw else O.Stroke

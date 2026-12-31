@@ -552,6 +552,14 @@ The definition of a key chord then looks like this:
 
 ## General Purpose Buttons
 
+### Magic Keys
+
+- `(magic-swap lctl lalt)` exchanges two distinct modifier keycodes until
+  tapped again or KMonad restarts. Swaps apply across layers before override
+  matching. One-shot additions and replayed output keep their saved keycodes.
+  Release both modifiers before toggling. A toggle is ignored if either is
+  held or belongs to another active pair.
+
 ### Capitalizing one word with `caps-word`
 
 Tap `(caps-word)` to start or stop capitalizing. On a US layout, typing

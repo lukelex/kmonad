@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Toggle runtime modifier swaps with `magic-swap`.
+
 - Start or stop Caps Word explicitly and customize plain and shifted continuation keys.
 
 - Exclude keys and modifiers from Repeat history with `defrepeat :ignore`.

@@ -284,8 +284,10 @@ joinConfig' = do
   -- One-shots share the override resolver's modifier/release ownership
   -- even when no replacement rules are configured.
   let shots = any (usesButton isOneShot) es
+      magic KMagicSwap{} = True
+      magic _ = False
   overrides <- case concat (extract _KDefOverride es) of
-    [] | not shots -> pure Nothing
+    [] | not shots && not (any (usesButton magic) es) -> pure Nothing
     rules -> do
       let names = S.fromList (map _layerName lys)
       for_ rules $ \(Override.Rule scope _ _ _ _) -> for_ scope $ \name ->
@@ -526,6 +528,7 @@ joinButton ns als =
     -- Various simple buttons
     KEmit c -> ret $ emitB c
     KRepeat -> ret $ repeatButton O.Same
+    KMagicSwap a b -> ret $ onPress (magicSwap a b)
     KCapsWord ms -> ret $ capsWord ms
     KMacroRecord n -> ret $ onPress (dynamicMacro (Macro.Record n))
     KMacroPlay n timed -> ret $ onPress (dynamicMacro (Macro.Play n timed))

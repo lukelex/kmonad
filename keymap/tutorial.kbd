@@ -337,6 +337,8 @@
   ;; Put @cap on a layer to try `caps-word`. Tap it, type foo-bar2, then
   ;; Space and baz. On a US layout you should see "FOO_BAR2 baz".
   cap (caps-word)
+  ;; Tap @swap to switch Left Ctrl and Left Alt. Tap again to restore them.
+  swap (magic-swap lctl lalt) ;; `magic-swap` affects future modifier presses.
 )
 
 

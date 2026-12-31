@@ -24,6 +24,7 @@ instance MonadK Sim where
   myBinding = pure KeyA
   repeatStroke _ _ = error "unexpected repeat"
   toggleCapsWord _ = error "unexpected Caps Word"
+  magicSwap _ _ = error "unexpected modifier swap"
   dynamicMacro _ = error "unexpected dynamic macro"
   autocorrect _ = error "unexpected autocorrect"
   pointerAction _ _ = error "unexpected mouse action"
