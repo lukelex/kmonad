@@ -574,6 +574,16 @@ Timeouts are checked on the next ordinary press or toggle and never cut
 short a held key. Repeat replays the saved capitalization even after you
 toggle Caps Word off.
 
+### Literal text
+
+- `(text "Hello!\n" :delay 10)` taps each character on press, with an optional
+  delay of 0–60000 ms between characters. Use `\n` for Enter and `\t` for Tab.
+  Printable ASCII assumes a US layout. Other supported characters use compose.
+  Override individual characters with `:layout` after the optional delay:
+  `(text "yY" :layout (("y" z) ("Y" S-z)))` targets a host with Y and Z swapped.
+  Each entry maps one character to a keycode or Shift plus a keycode.
+  Held modifiers still affect the output.
+
 ### Named compose characters
 
 - `(unicode NAME)` uses the same `cmp-seq` and `cmp-seq-delay` as the literal

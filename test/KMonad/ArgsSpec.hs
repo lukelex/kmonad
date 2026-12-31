@@ -14,6 +14,13 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "text" $ do
+    it "accepts printable ASCII, escapes and compose characters" $
+      parseTokens ("(defalias t (text " <> pack (show ([' '..'~'] <> "\n\té")) <> " :delay 5))")
+        `shouldSatisfy` isRight
+    it "rejects ambiguous layouts and invalid delays" $
+      forM_ [":layout ((\"ab\" a))",":layout ((\"x\" a) (\"x\" b))",":delay 60001"] $ \options ->
+        parseTokens ("(defalias t (text \"x\" " <> options <> "))") `shouldSatisfy` isLeft
   describe "named Unicode compose sequences" $ do
     it "resolves case-sensitive names to the same sequences as literals" $ do
       let names = parseTokens "(deflayer base (unicode eacute) (unicode Eacute) (unicode EuroSign))"

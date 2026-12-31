@@ -301,6 +301,35 @@ namedComposeP = do
     Nothing -> fail $ "Unknown Unicode compose name: " <> unpack name
     Just entry -> KComposeSeq <$> composeEntry entry
 
+-- Translate once, treating punctuation as data even when it has syntax in a keymap.
+textButtonP :: Parser DefButton
+textButtonP = do
+  literal <- textP
+  gap <- optarg'P "delay" $ do
+    ms <- terminated L.decimal :: Parser Integer
+    when (ms > 60000) $ fail "Text delay must be 0 to 60000 ms"
+    pure (fromInteger ms)
+  pairs <- fromMaybe [] <$> optarg'P "layout" (paren (some (paren mapping)))
+  let layout = M.fromList pairs
+  when (M.size layout /= length pairs) $ fail "Duplicate text layout character"
+  buttons <- traverse (stroke layout) (unpack literal)
+  pure (KText buttons gap)
+ where
+  mapping = do
+    name <- textP
+    case unpack name of
+      [c] -> (c,) <$> ((string "S-" *> (shifted <$> keycodeP)) <|> (KEmit <$> keycodeP))
+      _ -> fail "Expected one layout character"
+  stroke layout c
+    | Just b <- M.lookup c layout = pure b
+    | Just b <- lookup c special = pure b
+    | Just b <- lookup (T.singleton c) shiftedNames = pure b
+    | Just k <- M.lookup (T.singleton c) keycodeNames = pure (KEmit k)
+    | Just entry <- M.lookup c composeButtons = KComposeSeq <$> composeEntry entry
+    | otherwise = fail $ "No text mapping for " <> show c
+  special = [(' ',KEmit KeySpace),('\n',KEmit KeyEnter),('\t',KEmit KeyTab),
+             ('_',shifted KeyMinus),('(',shifted Key9),(')',shifted Key0)]
+
 -- | Compose-key sequence
 composeSeqP :: Parser [DefButton]
 composeSeqP = do
@@ -365,6 +394,7 @@ keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
   , (,) "unicode"                  $ namedComposeP
+  , (,) "text"                     $ textButtonP
   , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)

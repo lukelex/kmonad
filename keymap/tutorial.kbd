@@ -1250,6 +1250,10 @@
   sequences line up with KMonad: http://wincompose.info/
   This has not in any way been tested on Mac.
 
+  Use `text` to type a literal string, e.g. (text "Hello!" :delay 20).
+  To adapt the US defaults to a different host layout, map each changed
+  character to its physical key: (text "yz" :layout (("y" z) ("z" y))).
+
   The `unicode` button accepts names: (unicode eacute) for é, (unicode Eacute) for É, or
   (unicode EuroSign) for €. Names are case-sensitive and come from the third
   column of src/KMonad/Keyboard/ComposeSeq.hs. Quote names containing spaces,
@@ -1267,6 +1271,7 @@
 
 (defalias
   sym (layer-toggle symbols)
+  hello (text "Hello!" :delay 20)
 
 )
 

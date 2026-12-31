@@ -560,6 +560,7 @@ joinButton ns als =
       buttons <- sequenceButtons bs gap
       ret $ tapMacro (prefix : maybe id (:) gap buttons)
     KTapMacro bs mbD -> jst $ tapMacro <$> sequenceButtons bs (delayButton <$> mbD)
+    KText bs gap -> jst $ textMacro <$> sequenceButtons bs (delayButton <$> gap)
     KBeforeAfterNext b a -> binary beforeAfterNext b a
     KTapMacroRelease bs mbD ->
       jst $ tapMacroRelease <$> sequenceButtons bs (delayButton <$> mbD)

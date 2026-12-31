@@ -72,6 +72,7 @@ module KMonad.Model.Button
   , leader
   , retroTap
   , tapMacro
+  , textMacro
   , tapMacroRelease
   , steppedButton
   , stickyKey
@@ -657,6 +658,9 @@ dance ms fallback count final held = onPress' fallback $ do
 -- last button is only released when the tapMacro itself is released.
 tapMacro :: [Button] -> Button
 tapMacro = macroWith press
+
+textMacro :: [Button] -> Button
+textMacro = macroWith tap
 
 -- | Create a 'Button' that performs a series of taps on press,
 -- except for the last Button, which is tapped on release.

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Type literal strings with `(text "Hello!")`, optional inter-character
+  delays and per-character host layout overrides.
+
 - Tune pointer acceleration with `:accel` (zero for constant speed) and
   wheel repetition with `:interval`.
 

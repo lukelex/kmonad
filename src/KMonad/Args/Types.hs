@@ -116,6 +116,7 @@ data DefButton
   | KAroundImplicit DefButton DefButton    -- ^ Wrap 1 button around another
   | KAroundNextTimeout Int DefButton DefButton
   | KTapMacro [DefButton] (Maybe Int)
+  | KText [DefButton] (Maybe Int)
     -- ^ Sequence of buttons to tap, possible delay between each press
   | KTapMacroRelease [DefButton] (Maybe Int)
     -- ^ Sequence of buttons to tap, tap last on release, possible delay between each press
