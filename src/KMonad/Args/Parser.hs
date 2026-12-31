@@ -291,15 +291,29 @@ composeButtons = M.fromList [(c, (s, parse s)) | (s, c, _) <- ssComposed]
  where
   parse = either (const Nothing) Just . runParser (some buttonP <* eof) ""
 
+composeNames :: M.HashMap Text Char
+composeNames = M.fromList [(name, c) | (_, c, name) <- ssComposed]
+
+namedComposeP :: Parser DefButton
+namedComposeP = do
+  name <- textP <|> word
+  case M.lookup name composeNames >>= (`M.lookup` composeButtons) of
+    Nothing -> fail $ "Unknown Unicode compose name: " <> unpack name
+    Just entry -> KComposeSeq <$> composeEntry entry
+
 -- | Compose-key sequence
 composeSeqP :: Parser [DefButton]
 composeSeqP = do
-  (s, buttons) <- terminated $ do
+  entry <- terminated $ do
     c <- anySingle <?> "special character"
     -- All compose characters are non-ASCII. Avoid loading the table when
     -- probing a closing delimiter at the end of an ordinary layer.
     if | not (isAscii c), Just entry <- M.lookup c composeButtons -> pure entry
        | otherwise -> fail "Unrecognized compose-char"
+  composeEntry entry
+
+composeEntry :: (Text, Maybe [DefButton]) -> Parser [DefButton]
+composeEntry (s, buttons) =
   case buttons of
     Nothing -> fail $ "Internal error: Could not parse compose sequence `" <> unpack s <> "`"
     Just b -> pure b
@@ -350,6 +364,7 @@ keywordButtons :: [(Text, Parser DefButton)]
 keywordButtons =
   [ (,) "around-implicit"          $ KAroundImplicit        <$> buttonP  <*> buttonP
   , (,) "repeat-key"               $ pure KRepeat
+  , (,) "unicode"                  $ namedComposeP
   , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)

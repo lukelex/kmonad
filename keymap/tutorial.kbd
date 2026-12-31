@@ -1250,6 +1250,13 @@
   sequences line up with KMonad: http://wincompose.info/
   This has not in any way been tested on Mac.
 
+  The `unicode` button accepts names: (unicode eacute) for é, (unicode Eacute) for É, or
+  (unicode EuroSign) for €. Names are case-sensitive and come from the third
+  column of src/KMonad/Keyboard/ComposeSeq.hs. Quote names containing spaces,
+  as in (unicode "Man with arms raised"). These buttons use the same
+  compose key and delay as the literal characters. For a custom name, use
+  (defalias euro (unicode EuroSign)) and put @euro in your layer.
+
   In addition to hard-coded symbols, we also provide 'uncompleted' macros. Since
   a compose-key sequence is literally just a series of keystrokes, we can omit
   the last one, and enter the sequence for 'add an umlaut' and let the user then

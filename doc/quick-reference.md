@@ -571,6 +571,13 @@ Timeouts are checked on the next ordinary press or toggle and never cut
 short a held key. Repeat replays the saved capitalization even after you
 toggle Caps Word off.
 
+### Named compose characters
+
+- `(unicode NAME)` uses the same `cmp-seq` and `cmp-seq-delay` as the literal
+  character. For example, `(unicode EuroSign)` types `€` on a host with
+  compatible compose support. Use the case-sensitive names in the third column
+  of [ComposeSeq.hs](../src/KMonad/Keyboard/ComposeSeq.hs). Quote names with spaces.
+
 ### Repeating keys with `repeat-key` and `alternate-repeat`
 
 - `(repeat-key)` holds the last ordinary output key with its original modifiers

@@ -14,6 +14,15 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "named Unicode compose sequences" $ do
+    it "resolves case-sensitive names to the same sequences as literals" $ do
+      let names = parseTokens "(deflayer base (unicode eacute) (unicode Eacute) (unicode EuroSign))"
+      names `shouldSatisfy` isRight
+      names `shouldBe` parseTokens "(deflayer base é É €)"
+    it "accepts quoted names with spaces" $
+      parseTokens "(defalias yay (unicode \"Man with arms raised\"))" `shouldSatisfy` isRight
+    it "rejects unknown names" $
+      parseTokens "(defalias euro (unicode eurosign))" `shouldSatisfy` isLeft
   describe "caps-word" $ do
     it "defaults to five seconds and allows an explicit zero timeout" $
       parseTokens "(defalias a (caps-word) b (caps-word :timeout 0))"
