@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Select a second compose character with Shift, e.g. `(unicode eacute Eacute)`.
+
 - Toggle runtime modifier swaps with `magic-swap`.
 
 - Start or stop Caps Word explicitly and customize plain and shifted continuation keys.

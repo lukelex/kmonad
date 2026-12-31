@@ -3,6 +3,7 @@
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
   , withRepeatIgnore
+  , shiftDown
   , WordOptions(..), WordActivation(..), defaultWord
   , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
@@ -28,6 +29,8 @@ data Intent
   | Begin KeyEvent Repeat
   | End KeyEvent
   | CapsWord WordOptions
+  | BeginCompose
+  | EndCompose Output
   | Correct AC.Command
 
 data WordMode = WordMode !WordOptions !Word64
@@ -90,6 +93,12 @@ needsTime _ _ = False
 
 isShift :: Keycode -> Bool
 isShift k = k == KeyLeftShift || k == KeyRightShift
+
+heldShifts :: Output -> [Keycode]
+heldShifts state = filter (down state) [KeyLeftShift,KeyRightShift]
+
+shiftDown :: Output -> Bool
+shiftDown = not . null . heldShifts
 
 -- Keep capture time separate from Caps Word's wall clock. A deferred tap
 -- still belongs to the press that initiated it.
@@ -164,6 +173,8 @@ corrected now intent state = case corrections state of
     Raw _ -> reset
     Begin{} -> reset
     End{} -> reset
+    BeginCompose -> reset
+    EndCompose{} -> reset
     Stroke e | isPress e ->
       let k = e^.keycode
           idle = held next == S.singleton k && null (claims next)
@@ -203,6 +214,17 @@ awaiting token = D.awaiting token . deck
 resolveStroke :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
 resolveStroke now intent state = case intent of
   Correct _ -> (state,[])
+  -- Both halves run synchronously on the input loop. Hide Shift ownership
+  -- while tapping the sequence, including claims from Repeat or Caps Word.
+  -- Keep the updated macro deck so recording includes the entire sequence.
+  BeginCompose ->
+    (state { held = S.filter (not . isShift) (held state)
+           , modifiers = filter (not . isShift) (modifiers state)
+           , claims = M.delete KeyLeftShift (M.delete KeyRightShift (claims state))
+           , shifted = S.empty, wordMode = Nothing }
+    ,map mkRelease (heldShifts state))
+  EndCompose before ->
+    (before { deck = deck state },map mkPress (heldShifts before))
   CapsWord opts@(WordOptions _ activation _ _) ->
     let activeWord = activation == StartWord || (activation == ToggleWord && isNothing current)
     in if activeWord then (state { wordMode = Just (WordMode opts now) },[])

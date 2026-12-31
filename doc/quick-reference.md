@@ -605,6 +605,10 @@ and contain only non-modifier keycodes. Use `(caps-word :mode off)` to stop.
   character. For example, `(unicode EuroSign)` types `€` on a host with
   compatible compose support. Use the case-sensitive names in the third column
   of [ComposeSeq.hs](../src/KMonad/Keyboard/ComposeSeq.hs). Quote names with spaces.
+  Add a second name for a shifted pair: `(unicode eacute Eacute)` taps é
+  normally or É with either output Shift held. KMonad releases Shift around
+  the sequence and restores it afterwards. Pairs bypass override matching
+  for the compose strokes and leave Repeat history unchanged.
 
 ### Repeating keys with `repeat-key` and `alternate-repeat`
 

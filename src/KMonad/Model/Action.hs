@@ -196,6 +196,7 @@ class MonadKIO m => MonadK m where
   repeatStroke :: Switch -> O.Repeat -> m ()
   toggleCapsWord :: O.WordOptions -> m ()
   magicSwap :: Keycode -> Keycode -> m ()
+  composePair :: m () -> m () -> m ()
   dynamicMacro :: Macro.Command -> m ()
   autocorrect :: AC.Command -> m ()
   pointerAction :: Switch -> P.Action -> m ()

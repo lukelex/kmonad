@@ -19,6 +19,12 @@ timedEvents = go emptyOutput
 
 spec :: Spec
 spec = do
+  it "selects the shifted compose sequence and restores either held Shift" $
+    forM_ [("lsft",KeyLeftShift),("rsft",KeyRightShift)] $ \(name,k) ->
+      checkApp ("(defsrc a b z) (deflayer base (unicode eacute Eacute) " <> name <> " z)")
+        (map Right (tap KeyA <> [mkPress KeyB] <> tap KeyA <> [mkRelease KeyB]))
+        (concatMap tap [KeyRightAlt,KeyApostrophe,KeyE,k,KeyRightAlt,KeyApostrophe]
+          <> [mkPress KeyLeftShift] <> tap KeyE <> [mkRelease KeyLeftShift] <> tap k)
   it "emits ignored strokes but excludes them from repeat and alternate repeat" $
     checkApp ("(defrepeat :ignore (spc lsft)) (defsrc a b c d z) " <>
               "(deflayer base S-x spc (repeat-key) (alternate-repeat (x y)) z)")

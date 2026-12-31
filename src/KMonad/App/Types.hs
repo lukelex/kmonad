@@ -158,6 +158,15 @@ instance MonadK (RIO KEnv) where
       Release -> O.End owner
   toggleCapsWord = sendOutput . O.CapsWord
   magicSwap a b = view overrideState >>= mapM_ (`modifyIORef'` Override.toggleSwap a b)
+  composePair plain upper = view outputState >>= \case
+    Nothing -> throwString "Unicode pairs require output tracking"
+    Just ref -> do
+      before <- readIORef ref
+      sendOutput O.BeginCompose
+      -- The selected sequence contains its own literal Shift strokes. Do
+      -- not reroute them through held overrides or consume one-shot keys.
+      local (set overrideState Nothing) (if O.shiftDown before then upper else plain)
+      sendOutput (O.EndCompose before)
   autocorrect = sendOutput . O.Correct
   pointerAction sw a = do
     view outputState >>= mapM_ (`modifyIORef'` O.resetCorrections)

@@ -337,6 +337,7 @@ isOneShot _ = False
 
 needsState :: DefButton -> Bool
 needsState KRepeat = True
+needsState KUnicodePair{} = True
 needsState (KAutoShift _ _) = True
 needsState (KAlternateRepeat _) = True
 needsState (KCapsWord _) = True
@@ -562,6 +563,7 @@ joinButton ns als =
     KLayerNext t -> inLayer t $ layerNext t
 
     -- Various compound buttons
+    KUnicodePair plain upper -> binary unicodePair plain upper
     KComposeSeq bs -> do
       gap <- view composePause >>= either throwError pure
       prefix <- view cmpKey

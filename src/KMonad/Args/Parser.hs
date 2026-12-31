@@ -297,6 +297,11 @@ composeNames = M.fromList [(name, c) | (_, c, name) <- ssComposed]
 
 namedComposeP :: Parser DefButton
 namedComposeP = do
+  plain <- composeNameP
+  maybe plain (KUnicodePair plain) <$> optional composeNameP
+
+composeNameP :: Parser DefButton
+composeNameP = do
   name <- textP <|> word
   case M.lookup name composeNames >>= (`M.lookup` composeButtons) of
     Nothing -> fail $ "Unknown Unicode compose name: " <> unpack name

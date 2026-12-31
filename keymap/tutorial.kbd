@@ -1274,6 +1274,7 @@
 (defalias
   sym (layer-toggle symbols)
   hello (text "Hello!" :delay 20)
+  acute (unicode eacute Eacute) ;; Hold either Shift for É.
 
 )
 

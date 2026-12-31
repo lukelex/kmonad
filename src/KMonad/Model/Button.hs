@@ -73,6 +73,7 @@ module KMonad.Model.Button
   , retroTap
   , tapMacro
   , textMacro
+  , unicodePair
   , tapMacroRelease
   , steppedButton
   , stickyKey
@@ -661,6 +662,9 @@ tapMacro = macroWith press
 
 textMacro :: [Button] -> Button
 textMacro = macroWith tap
+
+unicodePair :: Button -> Button -> Button
+unicodePair plain upper = onPress $ composePair (tap plain) (tap upper)
 
 -- | Create a 'Button' that performs a series of taps on press,
 -- except for the last Button, which is tapped on release.
