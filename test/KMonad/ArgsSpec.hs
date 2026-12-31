@@ -6,7 +6,9 @@ import KMonad.App.Types (AppCfg(..))
 import KMonad.Keyboard
 import KMonad.Model.Output (defaultWord)
 import qualified KMonad.Util.LayerStack as L
-import KMonad.Args.Parser (parseTokens)
+import KMonad.Args.Parser (loadTokens, parseTokens)
+import KMonad.Parsing (ParseError)
+import qualified RIO.Text as T
 import KMonad.Args.Types
 import KMonad.Prelude hiding (elements)
 import KMonad.Test.Config
@@ -16,6 +18,41 @@ import Test.QuickCheck (elements,forAll,listOf,property)
 
 spec :: Spec
 spec = do
+  describe "configuration files" $ do
+    it "loads UTF-8 strings and skips comments" $
+      withConfigFile ";; greeting\n(defalias hi (text \"hé\"))" $ \path -> do
+        tokens <- runRIO () (loadTokens path)
+        Right tokens `shouldBe` parseTokens "(defalias hi (text \"h\\233\"))"
+    it "reports the failing line and the unknown compose name" $
+      withConfigFile "(defsrc a)\n(deflayer base (unicode nosuchname))" $ \path ->
+        runRIO () (loadTokens path) `shouldThrow` \e ->
+          let err = tshow (e :: ParseError)
+          in all (`T.isInfixOf` err) ["Parse error at 2:", "Unknown Unicode compose name: nosuchname"]
+  describe "source validation" $ do
+    let load text = runRIO (mempty :: LogFunc) $ do
+          blocks <- either (throwString . show) pure (parseTokens text)
+          joinConfigIO (cfg:blocks)
+    it "distinguishes a missing block from a missing default source" $ do
+      load "(deflayer base a)" `shouldThrow` message "Missing at least 1 block of type: defsrc"
+      load "(defsrc a)" `shouldThrow` message "Missing at least 1 block of type: deflayer"
+      load "(defsrc :name pad a) (deflayer base a)"
+        `shouldThrow` message "Reference to non-existent default source"
+    it "rejects duplicate source names independently of the positions they declare" $ do
+      load "(defsrc a) (defsrc b) (deflayer base a)" `shouldThrow` message "Multiple default sources"
+      load "(defsrc :name pad a) (defsrc :name pad b) (deflayer base :source pad a)"
+        `shouldThrow` message "Multiple sources of the same name: pad"
+    it "detects duplicate keys after resolving aliases and identifies the source" $ do
+      let duplicate name = load ("(defalias first @second second a) (defsrc " <> name <>
+                                 "a @first) (deflayer base a b)")
+      duplicate "" `shouldThrow` message "Keycodes appear multiple times in default source:  KeyA"
+      duplicate ":name pad " `shouldThrow` message "Keycodes appear multiple times in source `pad`: KeyA"
+    it "reports the resolved action when an alias is not a source key" $
+      load "(defsrc @r) (defalias r (repeat-key)) (deflayer base a)"
+        `shouldThrow` message "Encountered non keycode button in 'defsrc': KRepeat"
+    it "rejects self-pairs and overlapping position swaps" $
+      forM_ ["(a a)", "(a b) (c b)"] $ \pairs ->
+        load ("(defsrc a) (deflayer base (swap-hands " <> pairs <> "))")
+          `shouldThrow` message "swap-hands requires disjoint position pairs"
   describe "text" $ do
     it "maps literal and decimal-escaped character sequences to identical buttons" $ property $
       forAll (listOf (elements ([' '..'~'] <> "\n\téÉ€"))) $ \s -> do

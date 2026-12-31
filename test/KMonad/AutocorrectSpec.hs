@@ -4,7 +4,7 @@ import KMonad.Args.Types
 import KMonad.Keyboard
 import qualified KMonad.Model.Autocorrect as AC
 import KMonad.Prelude
-import KMonad.Test.Config (build,layer,message)
+import KMonad.Test.Config (build,layer,message,withConfigFile)
 import KMonad.Test.Input
 import Test.Hspec
 import Test.QuickCheck (property)
@@ -33,6 +33,20 @@ spec = do
     build [layer "base" KAutocorrectToggle] `shouldThrow` message "Invalid defautocorrect: missing dictionary"
     build [layer "base" KBlock,KDefAutocorrect Nothing [KeySpace] []]
       `shouldThrow` message "Invalid defautocorrect: empty dictionary"
+  it "applies file and inline dictionary entries in the same session" $
+    withConfigFile "teh the\n" $ \path -> do
+      let combined = "(defautocorrect :file " <> pack (show path) <> " \"the\" \"teh\") " <> layout
+          inlineWord = keys [KeyT,KeyH,KeyE]
+      run combined (typed <> inlineWord <> space)
+        (fixed <> inlineWord <> erase <> keys [KeyE,KeyH,KeySpace])
+  it "checks for duplicate words across file and inline entries" $
+    withConfigFile "teh the\n" $ \path ->
+      build [layer "base" KBlock,KDefAutocorrect (Just (pack path)) [KeySpace] [("teh","ten")]]
+        `shouldThrow` message "Invalid defautocorrect: duplicate word: teh"
+  it "rejects separate dictionaries instead of silently picking one" $
+    build [layer "base" KBlock,KDefAutocorrect Nothing [KeySpace] [("teh","the")],
+           KDefAutocorrect Nothing [KeySpace] [("adn","and")]]
+      `shouldThrow` message "Encountered duplicate block of type: defautocorrect"
   it "parses dictionary files with comments and reports line numbers" $ do
     AC.filePairs "# comment\nteh the # typo\n\nadn and\r\n" `shouldBe` Right [("teh","the"),("adn","and")]
     AC.filePairs "\nx y z" `shouldBe` Left "expected two words on dictionary line 2"
