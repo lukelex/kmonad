@@ -33,7 +33,7 @@
 New to KMonad? [Start with one key](https://github.com/lukelex/kmonad/wiki/Setup).
 Use this page to check syntax for this checkout or browse the
 [annotated layout](../keymap/tutorial.kbd). For the release, use the
-[0.7.0 reference](https://github.com/lukelex/kmonad/blob/0.7.0/doc/quick-reference.md).
+[0.8.0 reference](https://github.com/lukelex/kmonad/blob/0.8.0/doc/quick-reference.md).
 
 # Defcfg
 
