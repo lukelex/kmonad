@@ -22,6 +22,9 @@ module KMonad.Model.Keymap
   , topLayer
   , layerStatus
   , setFocus
+  , setMouse
+  , notePress
+  , counts
   , replaceBindings
   , baseLayer
   , commitShots
@@ -65,6 +68,8 @@ data Keymap = Keymap
   , _locks :: IORef (M.HashMap LayerTag Lock)
   , _shots :: Maybe (IORef Shot.Shots)
   , _focusLayer :: IORef (Maybe LayerTag)
+  , _mouseLayer :: IORef (Maybe LayerTag)
+  , _counts :: IORef (Maybe (M.HashMap Keycode Int))
   }
 makeClassy ''Keymap
 
@@ -88,6 +93,8 @@ mkKeymapWithRules rules enabled n m = lift $ do
          <*> newIORef M.empty
          <*> (if enabled then Just <$> newIORef Shot.initial else pure Nothing)
          <*> newIORef Nothing
+         <*> newIORef Nothing
+         <*> newIORef Nothing
 
 baseLayer :: MonadIO m => Keymap -> m LayerTag
 baseLayer h = readIORef (h^.baseL)
@@ -109,6 +116,19 @@ setFocus h target = do
   writeIORef (h^.focusLayer) target
   refreshStack h
 
+setMouse :: MonadIO m => Keymap -> Maybe LayerTag -> m ()
+setMouse h target = writeIORef (h^.mouseLayer) target >> refreshStack h
+
+-- Run once before dispatch replay. A transparent position resumes typing.
+notePress :: MonadIO m => Keymap -> Keycode -> m ()
+notePress h code = do
+  readIORef (h^.mouseLayer) >>= mapM_ (\n -> do
+    layout <- readIORef (h^.stack)
+    unless (M.member (n,code) (layout^.Ls.items)) (setMouse h Nothing))
+  readIORef (h^.counts) >>= mapM_ (\table -> do
+    let updated = M.insertWith (+) code 1 table
+    updated `seq` writeIORef (h^.counts) (Just updated))
+
 -- One-shot overlays are separate from ordinary pushes and locks. Rebuild
 -- only when the set or priority changes, including on lazy idle expiry.
 refreshStack :: MonadIO m => Keymap -> m ()
@@ -116,16 +136,19 @@ refreshStack h = do
   base <- readIORef (h^.baseL)
   direct <- readIORef (h^.explicit)
   extra <- maybe (pure []) (fmap Shot.layers . readIORef) (h^.shots)
-  focus <- readIORef (h^.focusLayer)
+  focus <- automaticLayers h
   modifyIORef' (h^.stack) (Ls.stack .~ effectiveLayers h base direct extra focus)
 
-effectiveLayers :: Keymap -> LayerTag -> [LayerTag] -> [LayerTag] -> Maybe LayerTag -> [LayerTag]
+automaticLayers :: MonadIO m => Keymap -> m [LayerTag]
+automaticLayers h = catMaybes <$> traverse readIORef [h^.mouseLayer,h^.focusLayer]
+
+effectiveLayers :: Keymap -> LayerTag -> [LayerTag] -> [LayerTag] -> [LayerTag] -> [LayerTag]
 effectiveLayers h base direct extra focus = Rules.derive (h^.derived) base active
   where
     overlays = if null extra then direct else extra <> filter (`notElem` extra) direct
-    active = case focus of
-      Just n | n /= base && n `notElem` overlays -> overlays <> [n]
-      _ -> overlays
+    active = foldl' add overlays focus
+    add xs n | n /= base && n `notElem` xs = xs <> [n]
+             | otherwise = xs
 
 -- Panel sampling runs outside the input loop. Expire a copy of the shots;
 -- writing back here could overwrite a concurrent key press.
@@ -137,7 +160,7 @@ layerStatus h = do
   current <- case h^.shots of
     Nothing -> pure Shot.initial
     Just ref -> Shot.expire <$> clock <*> readIORef ref
-  focus <- readIORef (h^.focusLayer)
+  focus <- automaticLayers h
   let active = effectiveLayers h base direct (Shot.layers current) focus
       locked n = M.member n pinned || n `elem` Shot.lockedLayers current
   pure (base, active, filter locked active)

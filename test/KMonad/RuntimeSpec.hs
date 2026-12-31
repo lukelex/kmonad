@@ -76,6 +76,24 @@ spec = around (withSystemTempDirectory "kmonad-runtime") $ do
         cmd "reload" `shouldReturn` rejected
         key (mkPress KeyA) (mkPress KeyC)
         key (mkRelease KeyA) (mkRelease KeyC)
+  it "returns to focus on a transparent mouse key and drains opt-in counts" $ \dir -> do
+    let path = dir </> "keyboard.kbd"
+    writeFileUtf8 path (layout "x")
+    session path Nothing $ \cmd key -> do
+      ok (cmd "focus code")
+      cmd "mouse missing" `shouldReturn` rejected
+      has (cmd "mouse nav") "\"layers\":[\"nav\",\"editor\"]"
+      cmd "stats" `shouldReturn` rejected
+      ok (cmd "stats on")
+      has (cmd "stats") "\"presses\":{}"
+      key (mkPress KeyA) (mkPress KeyZ)
+      key (mkRelease KeyA) (mkRelease KeyZ)
+      has (cmd "stats") "\"presses\":{\"KeyA\":1}"
+      ok (cmd "stats off")
+      key (mkPress KeyB) (mkPress KeyB)
+      key (mkRelease KeyB) (mkRelease KeyB)
+      has (cmd "status") "\"layers\":[\"editor\"]"
+      cmd "stats" `shouldReturn` rejected
   it "applies focus below explicit locks and falls through transparent keys" $ \dir -> do
     let path = dir </> "keyboard.kbd"
     writeFileUtf8 path (layout "x")

@@ -62,8 +62,8 @@ import System.Posix.Signals (Handler(Ignore), installHandler, sigCHLD)
 -- A new map has fresh binding switches. A repeated physical press from
 -- a held key must not activate its replacement before the original release.
 -- ComboSource already filters repeats for combos and leader keys.
-distinctPresses :: MonadIO m => IORef (Set Keycode) -> EventSrc m -> EventSrc m
-distinctPresses held (EventSrc receive post) = EventSrc receive $ post >=> \case
+distinctPresses :: MonadIO m => Km.Keymap -> IORef (Set Keycode) -> EventSrc m -> EventSrc m
+distinctPresses km held (EventSrc receive post) = EventSrc receive $ post >=> \case
   Nothing -> pure Nothing
   Just e -> do
     down <- readIORef held
@@ -72,6 +72,7 @@ distinctPresses held (EventSrc receive post) = EventSrc receive $ post >=> \case
       then pure Nothing
       else do
         writeIORef held $! (if isPress e then Set.insert else Set.delete) code down
+        when (isPress e) (Km.notePress km code)
         pure (Just e)
 
 -- Suppress the first release and the following press before the release
@@ -146,7 +147,7 @@ initAppEnv queue cfg = do
   gate <- if cfg^.leaderEnabled then Just <$> Leader.newGate else pure Nothing
   (bindings,events,barrier) <- case cfg^.comboCfg of
     Nothing | isJust gate -> do
-      (es,waiting) <- comboSource src phl (Map.singleton Nothing Combo.noCombos) V.empty gate
+      (es,waiting) <- comboSource (isJust queue) src phl (Map.singleton Nothing Combo.noCombos) V.empty gate
       pure (V.empty,es,Just waiting)
     Nothing -> do
       let receive = do
@@ -157,13 +158,13 @@ initAppEnv queue cfg = do
       es <- pullToESrc "receiver_proc" (if cfg^.trackFlow || cfg^.trackQuickTap then receive else awaitKey src)
       filtered <- case queue of
         Nothing -> pure es
-        Just _ -> (`distinctPresses` es) <$> newIORef Set.empty
+        Just _ -> (\held -> distinctPresses phl held es) <$> newIORef Set.empty
       pure (V.empty,filtered,Nothing)
     Just (plans,rules) -> do
       bs <- V.fromList <$> for (zip [0..] rules) (\(i,(k,b)) -> do
         env <- initBEnv b k
         pure (env & virtualId ?~ i))
-      (es,waiting) <- comboSource src phl plans bs gate
+      (es,waiting) <- comboSource (isJust queue) src phl plans bs gate
       pure (bs,es,Just waiting)
   mirror <- if cfg^.swapEnabled then Just <$> newIORef [] else pure Nothing
   lock <- newIORef Nothing

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Activate a mouse overlay from relative movement and match window titles
+  with the Sway/i3 helper. Expose opt-in press counters over `--control`.
+
 - Stream active layers, layer locks, Key Lock and macro recording status
   to a desktop panel with `--status-json`.
 - Reload compatible bindings without changing how held keys release.

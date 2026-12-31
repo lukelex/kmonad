@@ -47,6 +47,10 @@ control input and send their output to standard error.
 | `reload` | Re-read the original configuration file. |
 | `focus code` | Use the overlay assigned to `code`. |
 | `focus` | Clear the application overlay. |
+| `context editor` / `context` | Set the application overlay directly by layer name or clear it. |
+| `mouse pointer` / `mouse` | Set the mouse overlay or clear it. |
+| `stats on` / `stats off` | Start with empty press counters or disable and discard them. |
+| `stats` | Read and clear counters. Rejected while disabled. |
 
 Each command receives one reply in order. Success includes the current
 snapshot under `status`, for example:
@@ -92,6 +96,44 @@ One-shots and manually activated layers have priority over the application
 overlay. Transparent keys fall through to the base. Unmatched applications
 and a disconnected reporter clear the overlay. Focus changes preserve the
 original release action of a held key.
+
+## Automatic mouse and title layers
+
+```sh
+python3 startup/focus.py --title firefox '*Docs*' docs \
+  --mouse /dev/input/by-id/usb-example-event-mouse pointer --timeout 800 |
+  kmonad --control --app-layer firefox=browser --app-layer docs=reading layout.kbd
+```
+
+Use a readable Linux mouse event device. The helper observes relative X/Y
+movement without grabbing the device. Use `--no-focus` for mouse only.
+Movement activates `pointer` above the application and below manual layers.
+Leave ordinary typing positions transparent (`_`): the first such press
+clears the mouse overlay and uses the underlying mapping. Bound positions
+stay available until the idle timeout (default 800 ms). Avoid binding
+letters you need to type immediately after moving the mouse. Closing the
+control input clears both automatic overlays.
+
+Repeat `--title APP GLOB ALIAS` for additional rules. The first case-sensitive
+match wins, then the helper falls back to the app ID. Titles stay local.
+The alias shares the namespace of application IDs.
+
+## Statistics and visualization
+
+Statistics start disabled. `stats on` enables counts of distinct input presses
+before combo and leader recognition, excluding auto-repeat and generated
+output. Each `stats` reply adds a top-level field such as
+`"presses":{"KeyA":3,"KeySpace":1}` for the interval since the last read.
+Reads drain the counts, including when the reply is lost. `stats off` and
+control EOF discard them. No counts appear in `status`, `--status-json` or
+the state file. **Keep the pipe private**: small samples can reveal individual
+keys, including passwords.
+
+[KMonad Device Manager](https://github.com/lukelex/kmonad-device-manager)
+owns preferences, rolling WPM, personal bests, historical trends, layer usage
+and the speedometer. [KeyboarDeer](https://github.com/lukelex/keyboardeer)
+owns live layer and binding visualization, pressed-key highlights and key
+usage heatmaps. Aggregate counts cannot indicate which keys are down.
 
 ## Remember preferences
 

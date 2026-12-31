@@ -14,6 +14,7 @@ import qualified KMonad.Model.Keymap as Km
 import qualified KMonad.Util.LayerStack as L
 import qualified RIO.File as File
 import qualified RIO.HashSet as S
+import qualified RIO.HashMap as H
 import qualified RIO.Map as M
 import qualified RIO.Text as T
 import System.IO.Error (isDoesNotExistError)
@@ -48,9 +49,11 @@ multiplex queue (EventSrc get post) = EventSrc
 serve :: Control -> Queue -> RIO AppEnv ()
 serve control queue = do
   go `catchIO` \err -> logWarn $ "Control stream stopped: " <> displayShow err
-  unless (M.null (apps control)) $ do
-    km <- view keymap
-    atomically $ putTMVar queue (Km.setFocus km Nothing)
+  km <- view keymap
+  atomically $ putTMVar queue $ do
+    Km.setFocus km Nothing
+    Km.setMouse km Nothing
+    writeIORef (km^.Km.counts) Nothing
   where
     go = liftIO (receive control) >>= mapM_ handleLine
     handleLine line = do
@@ -67,7 +70,7 @@ serve control queue = do
         Left err -> do
           logWarn $ "Command rejected: " <> displayShow err
           liftIO $ respond control "{\"ok\":false}"
-        Right state -> liftIO $ respond control ("{\"ok\":true,\"status\":" <> state <> "}")
+        Right response -> liftIO $ respond control response
       go
 
 prepare :: Control -> Text -> RIO AppEnv (RIO AppEnv Text)
@@ -84,6 +87,13 @@ prepare control line = do
     "base" -> named SetBaseLayer
     "toggle-lock" -> named (ToggleLock . Just)
     "focus" -> pure $ Km.setFocus km (M.lookup arg (apps control))
+    "context" | T.null arg -> pure $ Km.setFocus km Nothing
+              | S.member arg (cfg^.keymapCfg.L.maps) -> pure $ Km.setFocus km (Just arg)
+    "mouse" | T.null arg -> pure $ Km.setMouse km Nothing
+            | S.member arg (cfg^.keymapCfg.L.maps) -> pure $ Km.setMouse km (Just arg)
+    "stats" | T.null arg -> pure (pure ())
+            | arg == "on" -> pure $ writeIORef (km^.Km.counts) (Just H.empty)
+            | arg == "off" -> pure $ writeIORef (km^.Km.counts) Nothing
     "term" | Just n <- readOffset arg -> pure $ view termOffset >>= flip writeIORef n
     "reload" | T.null arg -> do
       bindings <- liftIO (reload control)
@@ -91,7 +101,18 @@ prepare control line = do
         ok <- Km.replaceBindings km bindings
         unless ok $ throwString "Restart required for changed layer names"
     _ -> throwString "Invalid runtime command or argument"
-  pure (change >> Status.snapshot)
+  pure $ do
+    change
+    status <- Status.snapshot
+    extra <- if verb == "stats" && T.null arg then do
+      previous <- readIORef (km^.Km.counts)
+      unless (isJust previous) $ throwString "Statistics disabled"
+      writeIORef (km^.Km.counts) (Just H.empty)
+      let fields = ["\"" <> tshow k <> "\":" <> tshow n
+                   | (k,n) <- maybe [] H.toList previous]
+      pure $ ",\"presses\":{" <> T.intercalate "," fields <> "}"
+    else pure ""
+    pure $ "{\"ok\":true,\"status\":" <> status <> extra <> "}"
 
 readOffset :: Text -> Maybe Int
 readOffset t = do

@@ -30,6 +30,11 @@ We forked KMonad to expand what you can do with your keyboard and support
 tools built on top of it, like [kmonad-device-manager](https://github.com/lukelex/kmonad-device-manager)
 and [KeyboarDeer](https://github.com/lukelex/keyboardeer).
 
+KMonad handles [automatic layers and opt-in press counters](doc/runtime.md).
+KMonad Device Manager owns the speedometer, activity history and statistics
+preferences. **KeyboarDeer handles live keyboard visualization**: active
+layers, bindings, pressed-key highlights and key usage heatmaps.
+
 ## Features
 
 

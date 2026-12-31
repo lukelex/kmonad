@@ -8,7 +8,7 @@ import KMonad.Model.BEnv
 import KMonad.Model.Combo
 import KMonad.Model.EventSrc
 import qualified KMonad.Model.LeaderSource as Leader
-import KMonad.Model.Keymap (Keymap, topLayer)
+import KMonad.Model.Keymap (Keymap, topLayer, notePress)
 import KMonad.Prelude
 import KMonad.Util (launch_)
 import qualified RIO.Map as M
@@ -16,9 +16,9 @@ import qualified RIO.Set as S
 import qualified RIO.Vector.Boxed as V
 
 comboSource :: HasLogFunc e
-  => KeySource -> Keymap -> Map (Maybe LayerTag) (Combos Int) -> V.Vector BEnv -> Maybe Leader.Gate
+  => Bool -> KeySource -> Keymap -> Map (Maybe LayerTag) (Combos Int) -> V.Vector BEnv -> Maybe Leader.Gate
   -> ContT r (RIO e) (EventSrc (RIO e), TVar (Maybe Word64))
-comboSource src km plans bindings gate = do
+comboSource controlled src km plans bindings gate = do
   base <- maybe (throwString "Missing global combo plan") pure (M.lookup Nothing plans)
   channel <- newEmptyTMVarIO
   launch_ "receiver_proc" $ do
@@ -45,6 +45,8 @@ comboSource src km plans bindings gate = do
           Nothing -> (,Nothing) <$> liftIO clock
         let repeated e = isPress e && S.member (e^.keycode) held
             track e = (if isPress e then S.insert else S.delete) (e^.keycode) held
+        when controlled $ for_ input $ \e ->
+          when (isPress e && not (repeated e)) (notePress km (e^.keycode))
         if maybe False repeated input then pure Nothing else case gate of
           Nothing -> recognize c (maybe held track input) t input []
           Just g -> Leader.route g t input >>= \case
