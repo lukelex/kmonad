@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ### Added
 
+- Start or stop Caps Word explicitly and customize plain and shifted continuation keys.
+
 - Exclude keys and modifiers from Repeat history with `defrepeat :ignore`.
 
 - Type literal strings with `(text "Hello!")`, optional inter-character

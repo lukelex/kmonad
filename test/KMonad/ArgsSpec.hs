@@ -4,6 +4,7 @@ import KMonad.Args.Joiner (joinConfigIO)
 import KMonad.App.Main (runApp)
 import KMonad.App.Types (AppCfg(..))
 import KMonad.Keyboard
+import KMonad.Model.Output (defaultWord)
 import qualified KMonad.Util.LayerStack as L
 import KMonad.Args.Parser (parseTokens)
 import KMonad.Args.Types
@@ -33,7 +34,10 @@ spec = do
   describe "caps-word" $ do
     it "defaults to five seconds and allows an explicit zero timeout" $
       parseTokens "(defalias a (caps-word) b (caps-word :timeout 0))"
-        `shouldBe` Right [KDefAlias [("a",KCapsWord 5000),("b",KCapsWord 0)]]
+        `shouldBe` Right [KDefAlias [("a",KCapsWord (defaultWord 5000)),("b",KCapsWord (defaultWord 0))]]
+    it "rejects conflicting and modifier policies" $
+      forM_ [":continue (a) :shift (a)",":shift (lctl)"] $ \opts ->
+        parseTokens ("(defalias a (caps-word " <> opts <> "))") `shouldSatisfy` isLeft
     it "rejects invalid and overflowing timeouts" $
       forM_ ["-1","18446744073709551616","foo"] $ \ms ->
         parseTokens ("(defalias a (caps-word :timeout " <> ms <> "))") `shouldSatisfy` isLeft

@@ -3,6 +3,7 @@
 module KMonad.Model.Output
   ( Output, emptyOutput, Intent(..), Repeat(..), resolve, modifier, needsTime
   , withRepeatIgnore
+  , WordOptions(..), WordActivation(..), defaultWord
   , recordTyping, recentTyping, modifierDown, macro, awaiting, withCorrections, resetCorrections ) where
 
 import KMonad.Keyboard
@@ -15,15 +16,21 @@ import qualified RIO.List as L
 
 data Repeat = Same | Alternate (Map Keycode Keycode)
 
+data WordActivation = ToggleWord | StartWord | StopWord deriving (Eq,Show,Data)
+data WordOptions = WordOptions Word64 WordActivation [Keycode] [Keycode] deriving (Eq,Show,Data)
+
+defaultWord :: Word64 -> WordOptions
+defaultWord ms = WordOptions ms ToggleWord [] []
+
 data Intent
   = Stroke KeyEvent
   | Raw KeyEvent
   | Begin KeyEvent Repeat
   | End KeyEvent
-  | CapsWord Word64
+  | CapsWord WordOptions
   | Correct AC.Command
 
-data WordMode = WordMode !Word64 !Word64 -- idle interval and last activation (ms)
+data WordMode = WordMode !WordOptions !Word64
 
 data Output = Output
   { held :: !(Set Keycode)
@@ -196,18 +203,22 @@ awaiting token = D.awaiting token . deck
 resolveStroke :: Word64 -> Intent -> Output -> (Output,[KeyEvent])
 resolveStroke now intent state = case intent of
   Correct _ -> (state,[])
-  CapsWord ms -> setShifted S.empty state { wordMode = case current of
-    Nothing -> Just (WordMode ms now)
-    Just _ -> Nothing }
+  CapsWord opts@(WordOptions _ activation _ _) ->
+    let activeWord = activation == StartWord || (activation == ToggleWord && isNothing current)
+    in if activeWord then (state { wordMode = Just (WordMode opts now) },[])
+       else setShifted S.empty state { wordMode = Nothing }
   Stroke e | isPress e, isJust (wordMode state) ->
     let k = e^.keycode
         mode = do
-          WordMode ms _ <- current
-          guard (continues k && all isShift (modifiers state))
-          pure (WordMode ms now)
+          WordMode opts@(WordOptions _ _ plain upper) _ <- current
+          guard ((continues k || elem k plain || elem k upper) && all isShift (modifiers state))
+          pure (WordMode opts now)
+        shouldShift = case mode of
+          Just (WordMode (WordOptions _ _ plain upper) _) -> elem k upper || (capitalize k && notElem k plain)
+          Nothing -> False
         keys | isNothing mode = S.empty
              | isShift k = shifted state
-             | capitalize k = S.insert k (shifted state)
+             | shouldShift = S.insert k (shifted state)
              | otherwise = S.empty
         (prepared,before) = setShifted keys state { wordMode = mode }
         (next,out) = observe True e prepared
@@ -234,7 +245,7 @@ resolveStroke now intent state = case intent of
     _ -> (state,[])
   where
     current = do
-      mode@(WordMode ms start) <- wordMode state
+      mode@(WordMode (WordOptions ms _ _ _) start) <- wordMode state
       guard (ms == 0 || now - start < ms)
       pure mode
     ordinary remember e

@@ -185,8 +185,8 @@ repeatButton :: O.Repeat -> Button
 repeatButton kind = mkButton (repeatStroke Press kind) (repeatStroke Release kind)
 
 -- | Toggle capitalization until the next word boundary or idle timeout.
-capsWord :: Word64 -> Button
-capsWord ms = onPress (toggleCapsWord ms)
+capsWord :: O.WordOptions -> Button
+capsWord opts = onPress (toggleCapsWord opts)
 
 mouse :: P.Action -> Button
 mouse a = mkButton (pointerAction Press a) (pointerAction Release a)

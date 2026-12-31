@@ -396,7 +396,15 @@ keywordButtons =
   , (,) "repeat-key"               $ pure KRepeat
   , (,) "unicode"                  $ namedComposeP
   , (,) "text"                     $ textButtonP
-  , (,) "caps-word"                $ KCapsWord . fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
+  , (,) "caps-word" $ do
+      ms <- fromMaybe 5000 <$> optarg'P "timeout" wordTimeout
+      activation <- fromMaybe Output.ToggleWord <$> optarg'P "mode"
+        (fromNamed [("on",Output.StartWord),("off",Output.StopWord),("toggle",Output.ToggleWord)])
+      plain <- fromMaybe [] <$> optarg'P "continue" (paren (some keycodeP))
+      upper <- fromMaybe [] <$> optarg'P "shift" (paren (some keycodeP))
+      when (any Output.modifier (plain <> upper) || any (`elem` plain) upper) $
+        fail "Caps Word lists require disjoint non-modifier keys"
+      pure (KCapsWord (Output.WordOptions ms activation plain upper))
   , (,) "macro-record"             $ KMacroRecord <$> slot
   , (,) "macro-play"               $ KMacroPlay <$> slot <*> (fromMaybe False <$> optarg'P "timed" boolP)
   , (,) "macro-stop"               $ pure KMacroStop

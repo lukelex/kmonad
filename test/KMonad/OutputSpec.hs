@@ -32,10 +32,15 @@ spec = do
       ctrl = KeyLeftCtrl
       shortcut k = [mkPress ctrl] <> tap k <> [mkRelease ctrl]
   describe "Caps Word" $ do
-    let caps = CapsWord 5000
+    let caps = CapsWord (defaultWord 5000)
         shift = KeyLeftShift
         upper k = [mkPress shift] <> tap k <> [mkRelease shift]
         tapAt t k = map (t,) (normal k)
+    it "supports explicit start and stop with plain and shifted continuation keys" $
+      checkApp ("(defsrc a b c d e f z) (deflayer base " <>
+                "(caps-word :mode on :continue (spc -) :shift (1)) (caps-word :mode off) spc - 1 f z)")
+        (map Right (concatMap tap [KeyA,KeyA,KeyC,KeyD,KeyE,KeyF,KeyB,KeyB,KeyF]))
+        (tap KeySpace <> tap KeyMinus <> upper Key1 <> upper KeyF <> tap KeyF)
     it "capitalizes letters and minus, passes digits and editing keys, and ends on space" $ do
       let keep = [Key1,Key0,KeyKp4,KeyBackspace,KeyDelete]
       events (caps : concatMap normal ([KeyQ,KeyMinus] <> keep <> [KeyM,KeySpace,KeyA]))
@@ -52,10 +57,10 @@ spec = do
     it "stores capitalization in repeat history after toggling off" $
       events ([caps] <> normal KeyA <> [caps] <> again) `shouldBe` upper KeyA <> upper KeyA
     it "refreshes the idle interval and expires exactly at the deadline" $
-      timedEvents ([(0,CapsWord 100)] <> tapAt 99 KeyA <> tapAt 198 KeyB <> tapAt 298 KeyC)
+      timedEvents ([(0,CapsWord (defaultWord 100))] <> tapAt 99 KeyA <> tapAt 198 KeyB <> tapAt 298 KeyC)
         `shouldBe` upper KeyA <> upper KeyB <> tap KeyC
     it "supports no idle timeout and reactivation after expiration" $
-      timedEvents ([(0,caps),(5000,CapsWord 0)] <> tapAt 90000 KeyX) `shouldBe` upper KeyX
+      timedEvents ([(0,caps),(5000,CapsWord (defaultWord 0))] <> tapAt 90000 KeyX) `shouldBe` upper KeyX
     it "handles all letters and leaves punctuation outside the word" $
       forM_ [KeyA,KeyB,KeyC,KeyD,KeyE,KeyF,KeyG,KeyH,KeyI,KeyJ,KeyK,KeyL,KeyM,
              KeyN,KeyO,KeyP,KeyQ,KeyR,KeyS,KeyT,KeyU,KeyV,KeyW,KeyX,KeyY,KeyZ] $ \k ->

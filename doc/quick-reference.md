@@ -574,6 +574,13 @@ Timeouts are checked on the next ordinary press or toggle and never cut
 short a held key. Repeat replays the saved capitalization even after you
 toggle Caps Word off.
 
+After `:timeout`, optional arguments in order are `:mode` (`toggle`, `on`,
+or `off`), `:continue` (keep typing without adding Shift), and `:shift`
+(keep typing with Shift). For example, `(caps-word :mode on :continue (spc -)
+:shift (1))` starts or refreshes the word, leaves spaces and hyphens plain,
+and shifts `1`. Other keys retain the defaults. The lists must be disjoint
+and contain only non-modifier keycodes. Use `(caps-word :mode off)` to stop.
+
 ### Literal text
 
 - `(text "Hello!\n" :delay 10)` taps each character on press, with an optional

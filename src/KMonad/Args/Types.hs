@@ -47,6 +47,7 @@ import qualified KMonad.Model.Override as Override
 import qualified KMonad.Model.LayerRules as Rules
 import qualified KMonad.Model.Pointer as P
 import qualified KMonad.Model.Autocorrect as AC
+import qualified KMonad.Model.Output as O
 import KMonad.Keyboard
 import KMonad.Keyboard.IO
 import KMonad.Util
@@ -65,7 +66,7 @@ data DefButton
   | KEmit Keycode                          -- ^ Emit a keycode
   | KRepeat
   | KAlternateRepeat [(Keycode, Keycode)]
-  | KCapsWord Word64
+  | KCapsWord O.WordOptions
   | KMacroRecord Int
   | KMacroPlay Int Bool
   | KMacroStop
