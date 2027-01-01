@@ -86,6 +86,8 @@ Stack handles the compiler and MSYS2 setup. The `Path` change lasts for this win
 
 Keep PowerShell open. Double-clicking the executable won't give you a configuration window. Windows uses one keyboard hook across devices, so the same mapping applies to both your laptop and USB keyboard.
 
+For the experimental Windows hardware probe, see [device-specific suppression](windows-device-isolation.md) (unreleased). KMonad bundles no per-device driver.
+
 **Next:** [Remap your first key](https://github.com/lukelex/kmonad/wiki/Setup#windows).
 
 ## macOS

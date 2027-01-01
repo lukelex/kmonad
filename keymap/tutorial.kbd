@@ -158,6 +158,9 @@
   appreciated. You specify a windows input using:
     (low-level-hook)
 
+  This hook is global within the desktop. Running a second instance cannot
+  assign different mappings to two physical keyboards.
+
   Similarly, the output in Windows lacks the fine-grained control. We use the
   SendEvent API to emit key events directly to Windows. Since these are
   'artificial' events we won't end up catching them again by the
@@ -195,6 +198,16 @@
   `list-keyboards' prints one JSON object per keyboard, including each registry
   ID. Registry IDs are valid for the currently connected IOKit device only; a
   supervisor must rediscover the ID when a keyboard reconnects.
+
+  If the keyboard reports a unique, stable serial, use decimal vendor_id,
+  decimal product_id and the exact serial string from the same JSON row:
+    (iokit-serial 123 456 "001A")  ;; (unreleased)
+
+  Both exact forms require one matching keyboard service. KMonad exits on
+  removal or ambiguity. Restart only after confirming the identity. A missing
+  serial, reused serial or multiple keyboard interfaces sharing the same
+  serial cannot reliably identify a unit. Never persist a registry ID across
+  boots. See doc/quick-reference.md for the two-keyboard test.
 
   You initialize output on MacOS using:
     (kext)
