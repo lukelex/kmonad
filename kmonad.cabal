@@ -16,11 +16,29 @@ description:
   overlays, tap-mod buttons, multi-tap buttons, leader-key style buttons, and
   keyboard macros. Functionality heavily inspired by the QMK-firmware.
 
+extra-source-files:
+    c_src/mac/keyio_mac.hpp
+    c_src/mac/capture.hpp
+    c_src/mac/selector.hpp
+    c_src/mac/keyboard-properties.h
+    c_src/mac/list-keyboards.c
+    c_src/mac/Makefile
+    test/mac-selector.cpp
+    test/mac-missing.cpp
+    test/windows/trial.hpp
+    test/windows/trial-test.cpp
+    test/windows/probe.cpp
+    test/windows/hook-test.c
+    test/desktop-ffi/Main.hs
+    test/desktop-ffi/stub.c
+    test/desktop-ffi/run.sh
+
 extra-doc-files:
     changelog.md
     doc/faq.md
     doc/hardware-macro-keys.md
     doc/quick-reference.md
+    doc/windows-device-isolation.md
     keymap/tutorial.kbd
 
 flag kext

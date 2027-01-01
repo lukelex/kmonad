@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0)
 
 ## Unreleased
 
+### Added
+
+- Select a macOS keyboard by vendor ID, product ID and serial with
+  `iokit-serial`. `list-keyboards` reports serials and numeric IDs.
+
+### Fixed
+
+- Exact macOS selectors reject missing or ambiguous devices and stop
+  capture on disconnect.
+- Windows reports hook startup and output failures, wakes an idle listener
+  on shutdown and releases held outputs after stopping key repeat.
+
 ## 0.9.0 – 2027-01-01
 
 ### Added

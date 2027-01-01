@@ -11,6 +11,7 @@
  * than in the Haskell.
  */
 static pqrs::karabiner::driverkit::virtual_hid_device_service::client *client;
+static std::atomic<bool> sink_ready{false};
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::keyboard_input keyboard;
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::apple_vendor_top_case_input top_case;
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::apple_vendor_keyboard_input apple_keyboard;
@@ -18,6 +19,7 @@ static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::consum
 static pqrs::karabiner::driverkit::virtual_hid_device_driver::hid_report::generic_desktop_input generic_desktop;
 
 int init_sink() {
+    sink_ready = false;
     pqrs::dispatcher::extra::initialize_shared_dispatcher();
     client = new pqrs::karabiner::driverkit::virtual_hid_device_service::client();
     auto copy = client;
@@ -34,9 +36,14 @@ int init_sink() {
                                    });
     client->closed.connect([] {
                                std::cout << "closed" << std::endl;
+                               stop_input();
                            });
+    client->virtual_hid_keyboard_ready.connect([](bool ready) {
+        if (sink_ready.exchange(ready) && !ready) stop_input();
+    });
     client->error_occurred.connect([](auto&& error_code) {
                                        std::cout << "error_occurred " << error_code << std::endl;
+                                       if (sink_ready) stop_input();
                                    });
     client->driver_connected.connect([](auto&& driver_connected) {
                                                static std::optional<bool> previous_value;
@@ -56,12 +63,25 @@ int init_sink() {
                                                     });
     /**/
     client->async_start();
-    return 0;
+    for (int i = 0; i < 100 && !input_queue.stopped(); ++i) {
+        if (sink_ready) return 0;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (!input_queue.stopped()) print_iokit_error("Karabiner virtual keyboard not ready; check DriverKit");
+    return 1;
 }
 
 int exit_sink() {
-    free(client);
+    sink_ready = false;
+    client->async_virtual_hid_keyboard_reset();
+    delete client;
+    client = nullptr;
     pqrs::dispatcher::extra::terminate_shared_dispatcher();
+    keyboard.keys.clear();
+    top_case.keys.clear();
+    apple_keyboard.keys.clear();
+    consumer.keys.clear();
+    generic_desktop.keys.clear();
     return 0;
 }
 
@@ -84,6 +104,8 @@ int send_key(T &keyboard, struct KeyEvent *e) {
  * represents a virtual keyboard).
  */
 extern "C" int send_key(struct KeyEvent *e) {
+    std::lock_guard<std::mutex> lock(lifetime);
+    if (!sink_ready || input_queue.stopped()) return 1;
     auto usage_page = pqrs::hid::usage_page::value_t(e->page);
     if(usage_page == pqrs::hid::usage_page::keyboard_or_keypad)
         return send_key(keyboard, e);

@@ -29,10 +29,8 @@ import KMonad.Keyboard.IO.Windows.Types
 
 --------------------------------------------------------------------------------
 
-foreign import ccall "sendKey" sendKey :: Ptr WinKeyEvent -> IO ()
-
-
-
+foreign import ccall "sendKey" sendKey :: Ptr WinKeyEvent -> IO Word32
+foreign import ccall "release_keys" releaseKeys :: IO Word32
 
 -- | The SKSink environment
 data SKSink = SKSink
@@ -62,6 +60,8 @@ skClose s = do
   logInfo "Closing Windows key sink"
   withMVar (s^.keyrep) stopRepeat
   withMVar (s^.buffer) (liftIO . free)
+  result <- liftIO releaseKeys
+  unless (result == 0) $ throwIO $ WinSendError result
 
 -- | Stop repeating the key by cancelling the keyrepeat thread
 stopRepeat :: Maybe (Keycode, Async ()) -> RIO e ()
@@ -69,16 +69,17 @@ stopRepeat = mapMOf_ (_Just._2) cancel
 
 -- | Send 1 key event to Windows
 emit :: MonadUnliftIO m => SKSink -> WinKeyEvent -> m ()
-emit s w = withMVar (s^.buffer) $ \b -> liftIO $ poke b w >> sendKey b
+emit s w = withMVar (s^.buffer) $ \b -> liftIO $ do
+  poke b w
+  result <- sendKey b
+  unless (result == 0) $ throwIO $ WinSendError result
 
 -- | Write an event to the pointer and prompt windows to inject it
 --
 -- NOTE: This can throw an error if event-conversion fails.
 skSend :: HasLogFunc e => SKSink -> KeyEvent -> RIO e ()
-skSend s e = do
-
-  w <- either throwIO pure $ toWinKeyEvent e -- the event for windows
-  r <- takeMVar $ s^.keyrep                  -- the keyrep token
+skSend s e = mask_ $ modifyMVar_ (s^.keyrep) $ \r -> do
+  w <- either throwIO pure $ toWinKeyEvent e
 
    -- Whether this keycode is currently active in key-repeat
   let beingRepped = Just (e^.keycode) == (r^?_Just._1)
@@ -90,6 +91,7 @@ skSend s e = do
         a <- async $ do
           threadDelay (1000 * s^.delay)
           forever $ emit s w >> threadDelay (1000 * s^.rate)
+        link a
         pure $ Just (e^.keycode, a)
 
   -- When the event is a release
@@ -99,7 +101,6 @@ skSend s e = do
         pure $ if beingRepped then Nothing else r
 
   -- Perform the correct action and store the rep-env
-  newRep <- if | isPress e && not beingRepped -> handleNewPress
-               | isRelease e                  -> handleRelease
-               | otherwise                    -> pure r
-  putMVar (s^.keyrep) newRep
+  if | isPress e && not beingRepped -> handleNewPress
+     | isRelease e                  -> handleRelease
+     | otherwise                    -> pure r
