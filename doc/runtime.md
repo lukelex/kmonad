@@ -1,4 +1,4 @@
-# Runtime controls (unreleased)
+# Runtime controls
 
 Start the process that owns the keyboard with `--control`. A local program can
 write one UTF-8 command per line to its standard input and read JSON replies

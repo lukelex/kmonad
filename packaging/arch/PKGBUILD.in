@@ -1,0 +1,20 @@
+pkgname=kmonad-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Keyboard remapping daemon (lukelex fork)'
+arch=('x86_64')
+url='https://github.com/lukelex/kmonad'
+license=('MIT')
+provides=("kmonad=$pkgver")
+conflicts=('kmonad')
+options=('!strip' '!debug')
+source=("$url/releases/download/$pkgver/kmonad-$pkgver-linux-x86_64"
+        "https://raw.githubusercontent.com/lukelex/kmonad/$pkgver/LICENSE"
+        "https://raw.githubusercontent.com/lukelex/kmonad/$pkgver/startup/kmonad@.service")
+sha256sums=('@BINARY@' '@LICENSE@' '@SERVICE@')
+
+package() {
+    install -Dm755 "kmonad-$pkgver-linux-x86_64" "$pkgdir/usr/bin/kmonad"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 kmonad@.service "$pkgdir/usr/lib/systemd/system/kmonad@.service"
+}

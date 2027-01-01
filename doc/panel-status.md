@@ -1,4 +1,4 @@
-# Desktop panel status (unreleased)
+# Desktop panel status
 
 Start KMonad with `--status-json` to send one UTF-8 JSON object per line to
 standard output. Use this flag on the process that owns the keyboard. Starting

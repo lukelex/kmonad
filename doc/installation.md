@@ -4,17 +4,27 @@
 
 KMonad runs in a terminal. You give it a text file describing what you'd like your keys to do. Let's get it running and change one key.
 
-These instructions are for [lukelex/kmonad 0.8.0](https://github.com/lukelex/kmonad/releases/tag/0.8.0).
-That release has two source archives and no ready-to-run executable. We'll use Git to download the same code and Stack to build it. The first build downloads a Haskell compiler and dependencies, so give it a little time.
+These instructions are for [lukelex/kmonad 0.9.0](https://github.com/lukelex/kmonad/releases/tag/0.9.0).
+Linux x86_64 users can download a prebuilt executable or Arch package. Building from source with Stack downloads a Haskell compiler and dependencies on the first run.
 
 Already have KMonad? Run `kmonad --version`. Distribution packages may install [upstream KMonad](https://github.com/kmonad/kmonad) instead. If you're using a packaged [KMonad Device Manager](https://github.com/lukelex/kmonad-device-manager), it includes its own copy. Installing a separate `kmonad` won't replace that one.
 
 ## Linux
 
+On Arch Linux x86_64, install `kmonad-bin` directly from the release:
+
+```sh
+sudo pacman -U https://github.com/lukelex/kmonad/releases/download/0.9.0/kmonad-bin-0.9.0-1-x86_64.pkg.tar.zst
+```
+
+Other x86_64 Linux distributions can use the [static executable](https://github.com/lukelex/kmonad/releases/download/0.9.0/kmonad-0.9.0-linux-x86_64). Make it executable and put it on your `PATH` as `kmonad`. Both downloads have [SHA-256 checksums](https://github.com/lukelex/kmonad/releases/download/0.9.0/SHA256SUMS). Continue with [Find your keyboard](#find-your-keyboard).
+
+### Build from source
+
 Install [Git](https://git-scm.com/downloads), a C compiler, `make` and [Stack](https://docs.haskellstack.org/en/stable/install_and_upgrade/). On Debian or Ubuntu the build tools are in `build-essential`. Open a terminal in a folder where you'd like to keep the source.
 
 ```sh
-git clone --branch 0.8.0 https://github.com/lukelex/kmonad.git
+git clone --branch 0.9.0 https://github.com/lukelex/kmonad.git
 cd kmonad
 stack install
 export PATH="$(stack path --local-bin):$PATH"
@@ -65,7 +75,7 @@ On systemd 258 and later, udev ignores `GROUP` assignments to regular user group
 Install [Git for Windows](https://git-scm.com/downloads/win) and [Stack](https://docs.haskellstack.org/en/stable/install_and_upgrade/). Open a new PowerShell window and run:
 
 ```powershell
-git clone --branch 0.8.0 https://github.com/lukelex/kmonad.git
+git clone --branch 0.9.0 https://github.com/lukelex/kmonad.git
 cd kmonad
 stack install
 $env:Path = "$(stack path --local-bin);$env:Path"
@@ -80,12 +90,12 @@ Keep PowerShell open. Double-clicking the executable won't give you a configurat
 
 ## macOS
 
-KMonad needs a driver to send keys back to macOS. This release pins [Karabiner DriverKit 6.8.0](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/tree/v6.8.0), whose supported systems are macOS 13, 14, 15 and 26 on Intel and Apple silicon. That's the driver's list. See the [release notes](https://github.com/lukelex/kmonad/releases/tag/0.8.0) for verification details.
+KMonad needs a driver to send keys back to macOS. This release pins [Karabiner DriverKit 6.8.0](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/tree/v6.8.0), whose supported systems are macOS 13, 14, 15 and 26 on Intel and Apple silicon. That's the driver's list. See the [release notes](https://github.com/lukelex/kmonad/releases/tag/0.9.0) for verification details.
 
 Install the Xcode Command Line Tools (`xcode-select --install`) and [Stack](https://docs.haskellstack.org/en/stable/install_and_upgrade/) (`brew install haskell-stack` if you use Homebrew). Once the tools finish installing, open Terminal:
 
 ```sh
-git clone --branch 0.8.0 --recurse-submodules https://github.com/lukelex/kmonad.git
+git clone --branch 0.9.0 --recurse-submodules https://github.com/lukelex/kmonad.git
 cd kmonad
 stack install --flag kmonad:dext
 export PATH="$(stack path --local-bin):$PATH"
@@ -133,7 +143,7 @@ The separate `stack install --flag kmonad:kext` build targets the [legacy driver
 To use this fork's module, add the following input to your system flake:
 
 ```nix
-inputs.kmonad.url = "github:lukelex/kmonad/0.8.0?dir=nix";
+inputs.kmonad.url = "github:lukelex/kmonad/0.9.0?dir=nix";
 ```
 
 Include `kmonad` in your `outputs` arguments and `kmonad.nixosModules.default` in your host's `modules` list. It supplies the fork's package and module. In your host configuration, replace the [device path](#find-your-keyboard) below:
@@ -153,7 +163,7 @@ services.kmonad = {
 };
 ```
 
-Test with your usual `nixos-rebuild test` invocation first. The [module](https://github.com/lukelex/kmonad/blob/0.8.0/nix/nixos-module.nix) generates `defcfg`, checks the file, sets up access for the service and starts it when the keyboard appears. Check `systemctl status kmonad-laptop.service`. To stop it, run `sudo systemctl stop kmonad-laptop.path kmonad-laptop.service`.
+Test with your usual `nixos-rebuild test` invocation first. The [module](https://github.com/lukelex/kmonad/blob/0.9.0/nix/nixos-module.nix) generates `defcfg`, checks the file, sets up access for the service and starts it when the keyboard appears. Check `systemctl status kmonad-laptop.service`. To stop it, run `sudo systemctl stop kmonad-laptop.path kmonad-laptop.service`.
 
 Open a menu and tap Caps Lock. If it closes, [build your layout](https://github.com/lukelex/kmonad/wiki/Build-your-layout) by editing `config` and rebuilding. Keep just one `defcfg` and one process per keyboard.
 
@@ -170,7 +180,7 @@ nix build "git+file://$PWD?dir=nix&submodules=1"
 ./result/bin/kmonad --version
 ```
 
-The [flake](https://github.com/lukelex/kmonad/blob/0.8.0/nix/flake.nix) supports x86_64 and aarch64 on both systems. On macOS, initialize submodules first. It selects `dext`; you still need to activate the driver. Use `nix develop "git+file://$PWD?dir=nix&submodules=1"` for a development shell.
+The [flake](https://github.com/lukelex/kmonad/blob/0.9.0/nix/flake.nix) supports x86_64 and aarch64 on both systems. On macOS, initialize submodules first. It selects `dext`; you still need to activate the driver. Use `nix develop "git+file://$PWD?dir=nix&submodules=1"` for a development shell.
 
 ### Cabal
 
@@ -178,7 +188,7 @@ With GHC and Cabal installed, run `cabal update`, then `cabal build exe:kmonad` 
 
 ### Docker on Linux
 
-The [Linux CI image](https://github.com/lukelex/kmonad/blob/0.8.0/ci/Dockerfile.linux) builds a static executable. Run it on the host. The root `Dockerfile` is for development.
+The [Linux CI image](https://github.com/lukelex/kmonad/blob/0.9.0/ci/Dockerfile.linux) builds a static executable. Run it on the host. The root `Dockerfile` is for development.
 
 ```sh
 docker build -t kmonad-builder -f ci/Dockerfile.linux .
